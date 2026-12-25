@@ -1,5 +1,5 @@
 /* Both eyes are registered on the 1206 × 2622 artboard. The crop is only
- * used by the renderer. Thumbnails show the masked iris at neutral gaze. */
+ * used by the renderer. Each picker shows just the part it changes. */
 (() => {
   "use strict";
 
@@ -15,7 +15,8 @@
         ? { x: 146, y: 729, w: 368, h: 130 }
         : { x: 141, y: 718, w: 376, h: 144 },
       eye: { x: 329, y, lidBottom, maxX, maxY },
-      preview: stem + "_Preview.png",
+      preview: stem + "_Preview.png?v=2",
+      irisPreview: stem + "_Iris.png",
       sources: {
         sclera: stem + "_Sclera.PNG",
         pupil: stem + "_Pupil.PNG",

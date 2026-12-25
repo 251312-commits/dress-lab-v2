@@ -40,7 +40,7 @@
 }
 .ui-face-shape-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-top: 16px;
 }
@@ -51,7 +51,8 @@
   justify-content: center;
   gap: 8px;
   min-height: 114px;
-  padding: 10px;
+  min-width: 0;
+  padding: 9px 4px;
   border-width: 3px;
   font-size: 26px;
   font-weight: 650;
@@ -59,9 +60,10 @@
 }
 .ui-scene .ui-face-shape[aria-pressed="true"] {
   background: #eeeae5;
+  border-color: #4c3d53;
   box-shadow: inset 0 0 0 2px #22201f;
 }
-.ui-face-shape canvas { width: 100%; height: 72px; object-fit: contain; }
+.ui-face-shape canvas { width: 100%; height: 82px; object-fit: contain; }
 .ui-face-color-section { margin-top: 29px; }
 .ui-face-color-heading {
   display: flex;

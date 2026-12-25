@@ -7,13 +7,16 @@
   "use strict";
 
   const DEFAULTS = Object.freeze({
-    eyeSize: 100, eyeSpacing: 100, eyeColor: null, eyeShape: "eyes01",
+    eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0,
+    eyeColor: null, eyeShape: "eyes01", irisShape: "eyes01",
     noseSize: 100, mouthSize: 100
   });
-  const LIMITS = Object.freeze(Object.fromEntries(
-    ["eyeSize", "eyeSpacing", "noseSize", "mouthSize"].map(key =>
-      [key, Object.freeze([75, 125])])));
-  const EYE_KEYS = ["eyeSize", "eyeSpacing", "eyeColor"];
+  const eyeLimits = window.DressLabEyesConfig?.APPEARANCE_LIMITS || {};
+  const LIMITS = Object.freeze({
+    ...eyeLimits,
+    noseSize: [75, 125], mouthSize: [75, 125]
+  });
+  const EYE_KEYS = [...Object.keys(eyeLimits), "eyeColor"];
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
   class DressLabFace {
@@ -47,7 +50,7 @@
     syncEyes() {
       if (!this.eyes?.getAppearance) return;
       const appearance = this.eyes.getAppearance();
-      for (const key of [...EYE_KEYS, "eyeShape"]) {
+      for (const key of [...EYE_KEYS, "eyeShape", "irisShape"]) {
         if (appearance[key] !== undefined) this.state[key] = appearance[key];
       }
     }
@@ -92,11 +95,20 @@
       return true;
     }
 
-    async selectEyeShape(id) {
-      if (this.disposed || !this.eyesAvailable || !this.eyeShapes.some(shape => shape.id === id)) return false;
+    selectEyeShape(id) {
+      return this.selectEyeParts(id, this.getState().irisShape);
+    }
+
+    selectIrisShape(id) {
+      return this.selectEyeParts(this.getState().eyeShape, id);
+    }
+
+    async selectEyeParts(eyeShape, irisShape) {
+      if (this.disposed || !this.eyesAvailable ||
+          ![eyeShape, irisShape].every(id => this.eyeShapes.some(shape => shape.id === id))) return false;
       const request = ++this.shapeRequest;
       try {
-        const applied = await this.eyes.setShape(id);
+        const applied = await this.eyes.setShape(eyeShape, irisShape);
         if (this.disposed || request !== this.shapeRequest) return false;
         this.syncEyes();
         this.changed();
@@ -122,7 +134,7 @@
       if (!this.setState(patch)) return false;
       if (!this.eyesAvailable) return true;
       const defaultShape = this.eyeShapes.find(shape => shape.id === DEFAULTS.eyeShape) || this.eyeShapes[0];
-      return defaultShape ? this.selectEyeShape(defaultShape.id) : false;
+      return defaultShape ? this.selectEyeParts(defaultShape.id, defaultShape.id) : false;
     }
 
     draw(ctx) {
