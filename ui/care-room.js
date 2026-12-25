@@ -1,5 +1,4 @@
-/* Care Room controls. Facial treatment is owned by facial-care.js;
-   this module owns tabs, tool selection and the three-slot sliding shelf. */
+/* Shared tabs, tool selection and gestures for hair and facial care. */
 (() => {
   "use strict";
   const scene = document.getElementById("ui-scene");
@@ -14,16 +13,19 @@
     { id: "rose", label: "로즈" }, { id: "peach", label: "피치" }, { id: "berry", label: "베리" }
   ];
   const placeholders = ["1", "2", "3"].map(id => ({ id, label: "도구 " + id }));
+  const hair = window.DressLabHairCare;
+  let hairState = hair.getState();
   const initialFacialState = window.DressLabFacialCare?.getState?.() || null;
   const initialFacialTool = facialTools.some(tool => tool.id === initialFacialState?.selectedTool)
     ? initialFacialState.selectedTool : "cleanser";
-  const selectionByTab = new Map([["hair", null], ["facial", initialFacialTool], ["relaxation", null]]);
+  const selectionByTab = new Map([["hair", hairState.selectedTool], ["facial", initialFacialTool], ["relaxation", null]]);
   const scrollByTab = new Map(tabs.map(([key]) => [key, 0]));
   let selectedTab = initialFacialState?.phase && initialFacialState.phase !== "initial" ? "facial" : "hair";
   let dialogueOpen = false;
   let facialState = initialFacialState;
   const facialPhase = () => facialState?.phase || "initial";
-  const isTreatment = () => selectedTab === "facial" && facialPhase() !== "makeup";
+  const isTreatment = () => selectedTab === "hair" ? hairState.phase === "care" :
+    selectedTab === "facial" && facialPhase() !== "makeup";
   let previousRoom = scene.dataset.room;
   if (facialPhase() === "makeup") selectionByTab.set("facial", facialState.makeup || null);
   if (facialPhase() === "removal") selectionByTab.set("facial", "towel");
@@ -42,6 +44,7 @@
       tabs.map(([key, label]) => '<button type="button" class="ui-care-tab" data-care-tab="' + key +
         '" aria-pressed="' + (key === selectedTab) + '">' + label + '</button>').join(""),
     '</nav>',
+    '<div class="ui-hair-hint" role="status" hidden></div>',
     '<section class="ui-care-dialog" aria-label="케어룸 대화창">',
       '<svg viewBox="0 0 1129 420" preserveAspectRatio="none" aria-hidden="true">',
         '<path d="M4 4 H1125 V373 H648 L565 417 L481 373 H4 Z"></path>',
@@ -66,6 +69,7 @@
   const status = document.getElementById("ui-selection-status");
   const overall = careRoom.querySelector(".ui-facial-overall");
   const overallValue = careRoom.querySelector(".ui-facial-overall__value");
+  const hairHint = careRoom.querySelector(".ui-hair-hint");
   const dialogBubble = careRoom.querySelector(".ui-care-dialog");
   const dialog = careRoom.querySelector("#ui-care-dialog-text");
   const talk = careRoom.querySelector("#ui-care-talk");
@@ -76,7 +80,8 @@
   const next = careRoom.querySelector('[data-shelf-direction="1"]');
   const pages = careRoom.querySelector(".ui-care-shelf-pages");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const currentTools = () => selectedTab !== "facial" ? placeholders :
+  const currentTools = () => selectedTab === "hair" ? (hairState.phase === "style" ? hair.styles : hair.tools) :
+    selectedTab !== "facial" ? placeholders :
     facialPhase() === "makeup" ? makeupTools :
     facialPhase() === "removal" ? facialTools.filter(tool => tool.id === "towel") : facialTools;
   const maxScroll = () => Math.max(0, viewport.scrollWidth - viewport.clientWidth);
@@ -121,8 +126,11 @@
       const id = button.dataset.careTool;
       const tool = currentTools().find(item => item.id === id);
       button.setAttribute("aria-pressed", String(id === selected));
-      button.dataset.recommended = String(isTreatment() && id === facialState?.recommendedTool);
-      button.setAttribute("aria-label", tool.label + (selectedTab === "facial" ? "" : " · 준비 중"));
+      const hairTool = selectedTab === "hair" && isTreatment();
+      button.disabled = hairTool && id !== selected;
+      button.dataset.recommended = String(hairTool ? id === selected :
+        isTreatment() && id === facialState?.recommendedTool);
+      button.setAttribute("aria-label", tool.label + (selectedTab === "relaxation" ? " · 준비 중" : ""));
       if (id === "towel") {
         const image = button.querySelector(".ui-care-tool__art img");
         const src = toolImage(tool);
@@ -161,9 +169,11 @@
     return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
   }
   function syncOverall() {
-    const progress = facialPhase() === "removal" ? facialState?.removalProgress : facialState?.overallProgress;
+    const progress = selectedTab === "hair" ? hairState.overallProgress :
+      facialPhase() === "removal" ? facialState?.removalProgress : facialState?.overallProgress;
     const value = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
-    overall.setAttribute("aria-label", facialPhase() === "removal" ? "메이크업 제거 진행도" : "페이셜 전체 케어");
+    overall.setAttribute("aria-label", selectedTab === "hair" ? "헤어 기초 케어" :
+      facialPhase() === "removal" ? "메이크업 제거 진행도" : "페이셜 전체 케어");
     const percent = value >= 1 ? 100 : Math.min(99, Math.floor(value * 100 + 1e-8));
     overall.style.setProperty("--facial-progress", value);
     overall.setAttribute("aria-valuenow", String(percent));
@@ -175,8 +185,13 @@
     const isFacial = selectedTab === "facial";
     careRoom.dataset.careTab = selectedTab;
     careRoom.dataset.facialPhase = facialPhase();
-    dialogBubble.hidden = isFacial;
-    talk.hidden = isFacial && facialPhase() !== "initial";
+    const isHair = selectedTab === "hair";
+    document.getElementById("artboard").dataset.careTab = selectedTab;
+    careRoom.dataset.hairPhase = hairState.phase;
+    hairHint.hidden = !isHair;
+    if (isHair) hairHint.textContent = hairState.hint;
+    dialogBubble.hidden = isFacial || isHair;
+    talk.hidden = isHair || (isFacial && facialPhase() !== "initial");
     talk.textContent = isFacial ? "다시 케어" : "대화";
     talk.setAttribute("aria-label", isFacial ? "페이셜 케어 다시 시작" : "케어 안내 보기");
     const message = isFacial ? "" : dialogueOpen ? "대화 기능 준비 중" : "대화창";
@@ -189,9 +204,12 @@
       ? "./assets/care/facial/towel-wet.png" : tool.image;
   }
   function renderTools() {
+    careRoom.dataset.careTab = selectedTab;
+    careRoom.dataset.hairPhase = hairState.phase;
     const tools = currentTools();
     shelf.dataset.sliding = String(tools.length > 3);
-    viewport.setAttribute("aria-label", tabs.find(([id]) => id === selectedTab)[1] + " 도구");
+    viewport.setAttribute("aria-label", selectedTab === "hair" && hairState.phase === "style"
+      ? "헤어스타일 선택" : tabs.find(([id]) => id === selectedTab)[1] + " 도구");
     viewport.innerHTML = tools.map(tool => [
       '<div class="ui-care-tool-slot">',
         '<button type="button" class="ui-care-tool', tool.image ? ' ui-care-tool--illustrated' : '',
@@ -212,6 +230,9 @@
   }
   function setCareTool(id, options = {}) {
     if (id !== null && !currentTools().some(tool => tool.id === id)) return false;
+    if (selectedTab === "hair") {
+      return isTreatment() ? id === hairState.selectedTool : hair.selectStyle(id);
+    }
     if (selectedTab === "facial" && facialPhase() === "makeup") {
       if (!id || !window.DressLabFacialCare?.selectMakeup(id)) return false;
       selectionByTab.set("facial", id);
@@ -225,11 +246,11 @@
     if (options.reveal !== false) revealTool(button);
     if (!changed) return true;
     if (status) status.textContent = id
-      ? currentTools().find(tool => tool.id === id).label + " 선택" + (selectedTab === "facial" ? "" : " · 기능 준비 중")
+      ? currentTools().find(tool => tool.id === id).label + " 선택" + (selectedTab === "relaxation" ? " · 기능 준비 중" : "")
       : "도구 선택 해제";
     if (options.emit !== false) {
       window.dispatchEvent(new CustomEvent("dresslab:care-tool-select", {
-        detail: { tab: selectedTab, tool: id, previewOnly: selectedTab !== "facial" }
+        detail: { tab: selectedTab, tool: id, previewOnly: selectedTab === "relaxation" }
       }));
     }
     return true;
@@ -256,7 +277,7 @@
     if (!drag) revealTool(event.target.closest(".ui-care-tool"));
   });
   viewport.addEventListener("keydown", event => {
-    const buttons = Array.from(viewport.querySelectorAll(".ui-care-tool"));
+    const buttons = Array.from(viewport.querySelectorAll(".ui-care-tool:not(:disabled)"));
     const index = buttons.indexOf(event.target);
     if (index < 0) return;
     if (isTreatment() && (event.key === "Enter" || event.key === " ")) {
@@ -265,7 +286,7 @@
         finishGesture(null, true);
         const tool = buttons[index].dataset.careTool;
         setCareTool(tool, { reveal: false });
-        window.dispatchEvent(new CustomEvent("dresslab:facial-tool-key", { detail: { tool } }));
+        window.dispatchEvent(new CustomEvent("dresslab:" + selectedTab + "-tool-key", { detail: { tool } }));
       }
       return;
     }
@@ -300,25 +321,26 @@
     const clientX = Number.isFinite(event?.clientX) ? event.clientX : gesture.lastX;
     const clientY = Number.isFinite(event?.clientY) ? event.clientY : gesture.lastY;
     const overBasin = phase !== "cancel" && wetTowelAlongDrag(gesture, clientX, clientY);
-    window.dispatchEvent(new CustomEvent("dresslab:facial-tool-drag", {
+    window.dispatchEvent(new CustomEvent("dresslab:" + gesture.tab + "-tool-drag", {
       detail: { phase, tool: gesture.tool, pointerId: gesture.id, clientX, clientY, overBasin }
     }));
   }
   function capturePointer(pointerId) {
     try { viewport.setPointerCapture(pointerId); } catch (_) { /* Window listeners remain available. */ }
   }
-  // A facial gesture chooses one axis after 8 screen pixels. Horizontal pans
+  // A treatment gesture chooses one axis after 8 screen pixels. Horizontal pans
   // never become treatment strokes; vertical tool drags stay captured to us.
   viewport.addEventListener("pointerdown", event => {
     if (drag || event.isPrimary === false || (event.button !== undefined && event.button !== 0)) return;
-    const facial = isTreatment();
-    if (!facial && (event.pointerType !== "mouse" || maxScroll() <= 1)) return;
+    const treatment = isTreatment();
+    if (!treatment && (event.pointerType !== "mouse" || maxScroll() <= 1)) return;
     const button = event.target.closest(".ui-care-tool");
-    drag = { id: event.pointerId, facial, tool: facial ? button?.dataset.careTool : null,
+    if (button?.disabled) return;
+    drag = { id: event.pointerId, tab: selectedTab, treatment, tool: treatment ? button?.dataset.careTool : null,
       x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: viewport.scrollLeft, axis: null,
       scale: viewport.getBoundingClientRect().width / viewport.clientWidth || 1 };
-    if (facial) {
+    if (treatment) {
       viewport.classList.add("is-gesturing");
       capturePointer(event.pointerId);
     }
@@ -329,11 +351,11 @@
     drag.lastY = event.clientY;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!drag.axis) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < (drag.facial ? 8 : 6)) return;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < (drag.treatment ? 8 : 6)) return;
       // The basin sits diagonally above the towel. Treat a deliberate upward
       // diagonal as pickup, while a mostly horizontal swipe remains a pan.
-      const upwardPickup = drag.facial && drag.tool && dy <= -6 && Math.abs(dy) >= Math.abs(dx) * .55;
-      drag.axis = upwardPickup ? "tool" : !drag.facial || Math.abs(dx) >= Math.abs(dy)
+      const upwardPickup = drag.treatment && drag.tool && dy <= -6 && Math.abs(dy) >= Math.abs(dx) * .55;
+      drag.axis = upwardPickup ? "tool" : !drag.treatment || Math.abs(dx) >= Math.abs(dy)
         ? "pan" : drag.tool ? "tool" : "ignore";
       if (drag.axis === "pan") {
         viewport.classList.add("is-dragging");
@@ -359,13 +381,13 @@
       if (viewport.hasPointerCapture(gesture.id)) viewport.releasePointerCapture(gesture.id);
     } catch (_) { /* A browser may already have cancelled the capture. */ }
     if (gesture.axis === "tool") emitToolDrag(gesture, cancelled ? "cancel" : "end", event);
-    else if (!cancelled && gesture.facial && !gesture.axis && gesture.tool &&
+    else if (!cancelled && gesture.treatment && !gesture.axis && gesture.tool &&
         Math.hypot((event?.clientX ?? gesture.lastX) - gesture.x,
           (event?.clientY ?? gesture.lastY) - gesture.y) < 8) {
       // Captured pointer taps may target the shelf instead of its button.
       setCareTool(gesture.tool, { reveal: false });
     }
-    if (gesture.facial || gesture.axis || cancelled) suppressClickUntil = performance.now() + 400;
+    if (gesture.treatment || gesture.axis || cancelled) suppressClickUntil = performance.now() + 400;
     if (gesture.axis === "pan" && viewport.clientWidth > 0) {
       const slotWidth = viewport.clientWidth / 3;
       scrollShelf(Math.round(viewport.scrollLeft / slotWidth) * slotWidth, !cancelled);
@@ -377,7 +399,7 @@
     if (event.target === viewport) finishGesture(event, true);
   });
   viewport.addEventListener("pointerleave", event => {
-    if (drag && !drag.facial && !drag.axis) finishGesture(event, true);
+    if (drag && !drag.treatment && !drag.axis) finishGesture(event, true);
   });
   window.addEventListener("blur", () => finishGesture(null, true));
   window.addEventListener("pagehide", () => finishGesture(null, true));
@@ -406,7 +428,7 @@
     if (tool) {
       finishGesture(null, true);
       const id = tool.dataset.careTool;
-      setCareTool(selectedTab !== "facial" && selectionByTab.get(selectedTab) === id ? null : id);
+      setCareTool(selectedTab === "relaxation" && selectionByTab.get(selectedTab) === id ? null : id);
       return;
     }
     if (event.target.closest(".ui-care-basin")) {
@@ -423,6 +445,22 @@
         syncDialog();
       }
     }
+  });
+  window.addEventListener("dresslab:hair-state", event => {
+    const before = hairState;
+    hairState = event.detail;
+    selectionByTab.set("hair", hairState.selectedTool);
+    if (selectedTab !== "hair") return;
+    if (before.customerId !== hairState.customerId) finishGesture(null, true);
+    const changed = before.selectedTool !== hairState.selectedTool;
+    const keyboard = changed && viewport.contains(document.activeElement);
+    if (before.phase !== hairState.phase) {
+      scrollByTab.set("hair", 0);
+      renderTools();
+    } else if (changed) syncToolSelection();
+    if (keyboard) viewport.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    if (changed || before.hint !== hairState.hint) syncDialog();
+    else syncOverall();
   });
   window.addEventListener("dresslab:facial-state", event => {
     const previousPhase = facialPhase(), previousCustomer = facialState?.customerId;
