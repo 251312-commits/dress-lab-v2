@@ -593,6 +593,8 @@
       const safeDistance = halfDistance * spacing;
       const closed = clamp(this.blinkValue, -0.12, BLINK_DEPTH);
       const openness = 1 - closed;
+      const expression = this.rig.face?.currentExpression;
+      const art = window.DressLabExpressions;
       for (let i = 0; i < this.eyeParts.length; i++) {
         const part = this.eyeParts[i];
         const cx = BOX.x + part.sclera.cx, cy = BOX.y + part.sclera.cy;
@@ -600,6 +602,15 @@
         ctx.save();
         ctx.translate(targetX, cy - this.appearance.eyeY);
         ctx.scale(scaleX, scaleY);
+        // Expression accents follow both sizing controls but do not blink.
+        if (expression && art.isClosed(expression, i)) {
+          art.drawAccent(ctx, expression, i, part.sclera.h / 2);
+          ctx.restore();
+          continue;
+        }
+        ctx.save();
+        if (expression?.tilt) ctx.rotate((i ? -1 : 1) * expression.tilt);
+        if (expression?.opening) ctx.scale(1, expression.opening);
         ctx.translate(-cx, -cy);
         // Size and separation affect every layer together; blinking remains
         // inside each eye, so its aperture and highlight mask cannot diverge.
@@ -611,6 +622,8 @@
           ctx.drawImage(layer, part.from, 0, part.to - part.from, BOX.h,
             BOX.x + part.from, BOX.y, part.to - part.from, BOX.h);
         }
+        ctx.restore();
+        if (expression) art.drawAccent(ctx, expression, i, part.sclera.h / 2);
         ctx.restore();
       }
       ctx.restore();

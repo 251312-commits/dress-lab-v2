@@ -61,9 +61,46 @@ shape("07", "새 눈", "#9F2C3E", 796, 844, 17, 14, 146)
 
 다른 세트의 홍채를 고르면 각 눈의 원래 홍채 중심과 크기에 맞춰 새 홍채와 하이라이트를 같은 비율로 조절한다. 흰자와 새 홍채의 겹치는 영역에서만 하이라이트가 보인다. 네 파츠가 준비되면 한 번에 교체한다. 파일 경로·캔버스 크기·좌표가 잘못되면 기존 눈을 유지하고 오류를 표시한다. 빠르게 여러 모양을 선택했을 때는 가장 마지막 요청만 적용한다. 새 모양에도 기존의 깜박임·시선 추적·머리 크기·목 길이 변환이 적용된다.
 
-## 코와 입
+## 코·입·표정
 
 코끝은 작은 셀 음영과 흰 빛점으로, 입은 양 끝이 올라간 곡선과 짧은 아랫입술 반사광으로 표현한다. 코와 입은 `rig/face.js`에서 그리는 독립적인 벡터 파츠이다. 원본 Head PNG를 수정하지 않으며, 얼굴과 함께 움직이고 눈 깜박임의 영향을 받지 않는다. 코 중심은 `(328.6, 855)`, 입 중심은 `(328.6, 888)`이다. 케어 제품은 코·입 위에 표시된다.
+
+**마법룸 → 얼굴 → 코·입·표정**에서 표정을 선택하면 해당 표정에 어울리는 입이 적용된다. 입 모양만 다시 고르면 눈매와 표정은 유지된다. 눈을 감는 표정에서도 선택한 눈과 홍채 설정이 남아 있다.
+
+![아홉 가지 표정](expressions.png)
+
+| 표정 | 표정 ID | 기본 입 | 입 ID |
+| --- | --- | --- | --- |
+| 기본 | `natural` | 미소 | `smile` |
+| 기쁨 | `happy` | 활짝 | `laugh` |
+| 윙크 | `wink` | 고양이 | `cat` |
+| 수줍음 | `shy` | 미소 | `smile` |
+| 놀람 | `surprised` | 동그랗게 | `round` |
+| 당황 | `flustered` | 울먹 | `worry` |
+| 슬픔 | `sad` | 시무룩 | `frown` |
+| 삐침 | `sulky` | 삐죽 | `pout` |
+| 화남 | `angry` | 시무룩 | `frown` |
+
+일자(`flat`)와 이 보이기(`grin`)는 입 모양에서 직접 선택한다.
+
+### 대사와 리액션
+
+**대사 미리보기**에 최대 36자를 입력하고 **말하기**를 누른다. 비워 두면 선택한 표정의 예문을 읽는다. 케어룸을 제외한 방에서는 하단 **대화하기** 버튼도 같은 동작을 한다. 다시 누르면 멈춘다.
+
+![말하기와 리액션 예시](speaking.gif)
+
+한글 음절의 모음과 입술을 닫는 자음을 기준으로 입의 폭과 벌어진 정도를 바꾼다. 띄어쓰기와 문장부호에서는 잠시 쉰다. 음성 재생 없이 텍스트로 시간을 계산하므로 녹음과의 정밀한 동기화는 지원하지 않는다. 대사 선택지와 고객별 대화 진행은 별도 기능이다.
+
+```js
+const face = window.dressLabFace;
+face.setState({ expression: "shy", mouthShape: "cat" }); // 평소 표정과 입
+face.speak("어? 이게 다 내 옷이야?", { expression: "surprised", speed: 1 });
+```
+
+- `face.speak(text, options)`는 재생 여부를 반환한다. 새 대사는 이전 대사를 교체한다. 표정을 생략하면 현재 표정을 쓰고, 속도는 0.5~2배로 제한한다.
+- `face.react("wink", 900)`는 900ms 동안 윙크한다. 시간 기본값은 1,300ms이다. 리액션 중에도 대사에 맞춘 입 움직임은 계속된다. 리액션이 끝나면 대사 표정이나 원래 표정으로 돌아간다.
+- `face.stopSpeaking()`과 `face.stopReaction()`으로 따로 중단한다. 대사나 리액션은 저장한 얼굴 설정을 바꾸지 않는다. 방 이동, 화면 숨김, 표정·입 변경, 얼굴 초기화 시 재생을 정리한다.
+- `window`의 `dresslab:speech` 이벤트는 `detail.phase`로 `start`, `progress`, `end`, `stop`을 알린다. `detail.text.slice(0, detail.index)`가 그 시점까지 표시할 문장이다. 다음 대사를 자동으로 이어 갈 때는 자연 종료인 `end`만 처리한다.
 
 ## 개발용 API와 확인
 
@@ -84,6 +121,7 @@ await dressLabFace.reset();
 ```sh
 node tests/eyes-smoke.cjs
 node tests/face-customization.cjs
+node tests/expressions.cjs  # --previews 옵션으로 표정 비교표 갱신
 node tests/eye-options.cjs  # @napi-rs/canvas 필요
 node tests/hair-care.cjs  # @napi-rs/canvas 필요
 node tests/facial-care-smoke.cjs

@@ -108,7 +108,7 @@
       '</nav>',
 
       '<div class="ui-actions" aria-label="대화 및 완료">',
-        '<button type="button" class="ui-action-dialog" id="ui-action-dialog">대화하기 (대화 옵션 나옴)</button>',
+        '<button type="button" class="ui-action-dialog" id="ui-action-dialog">대화하기</button>',
         '<button type="button" class="ui-action-next" id="ui-action-next">',
           '<span>완료</span>',
           '<svg viewBox="0 0 160 55" aria-hidden="true"><path d="M6 27 H151 M112 4 L152 27 L112 51"/></svg>',
@@ -128,6 +128,17 @@
 
   const scene = document.getElementById("ui-scene");
   const bubble = document.getElementById("ui-dialog-text");
+  const talk = document.getElementById("ui-action-dialog");
+  window.addEventListener("dresslab:speech", event => {
+    const { phase, text, index } = event.detail;
+    const playing = phase === "start" || phase === "progress";
+    talk.textContent = playing ? "말하기 멈춤" : "대화하기";
+    // Use a short moving window so longer scripted lines fit above the hair.
+    const visible = Array.from(text.slice(0, index));
+    bubble.textContent = phase === "stop" ? "대화창" :
+      (visible.length > 32 ? "…" + visible.slice(-31).join("") : visible.join(""));
+    if (phase === "start") selectionStatus.textContent = text;
+  });
   const selectionStatus = document.getElementById("ui-selection-status");
 
   // Scale in perfect sync with the 1206 × 2622 base artboard.
@@ -169,6 +180,7 @@
   function setRoom(id) {
     if (!validRooms.has(id)) return false;
     scene.dataset.room = id;
+    bubble.textContent = "대화창";
     artboard.dataset.room = id; // Care Room portrait crop follows existing navigation.
     const tabConfig = id === "magic" ? magicTabs : tabs;
     overlay.querySelectorAll(".ui-tabs__button").forEach((button, index) => {
@@ -214,11 +226,12 @@
     }
 
     if (event.target.closest("#ui-action-dialog")) {
-      bubble.textContent = bubble.textContent === "대화 옵션 영역 (준비 중)" ?
-        "대화창" : "대화 옵션 영역 (준비 중)";
+      if (window.DressLabFaceEditor?.face) window.DressLabFaceEditor.previewLine();
+      else bubble.textContent = "얼굴을 불러오는 중이야.";
       return;
     }
     if (event.target.closest("#ui-action-next")) {
+      window.dressLabFace?.stopSpeaking();
       bubble.textContent = "완료 기능은 아직 연결되지 않았어.";
       return;
     }

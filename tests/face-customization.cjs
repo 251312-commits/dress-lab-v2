@@ -238,6 +238,8 @@ function screenshot(eyes) {
   eyes.setAppearance({ eyeSize: 100, eyeSpacing: 100 });
 
   // Controller-level tests are below; it owns nose/mouth and coordinates UI state.
+  loadScript('rig/expressions.js');
+  loadScript('rig/speech.js');
   loadScript('rig/face.js');
   const face = new sandbox.window.DressLabFace(rig, bodyShape, eyes);
   assert.ok(await face.selectIrisShape('fast'));
@@ -283,7 +285,7 @@ function screenshot(eyes) {
   near(eyes.eyeInCanvas().y, anchor.jawY + (eyes.eye.y - 13 - anchor.jawY) * .75 - 12,
     'Offset follows the same neck and head transform as the artwork');
   assert.equal(await face.reset(), true);
-  assert.deepEqual(json(face.getState()), { eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0, eyeColor: null, eyeShape: 'eyes01', irisShape: 'eyes01', noseSize: 100, mouthSize: 100 });
+  assert.deepEqual(json(face.getState()), { eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0, eyeColor: null, eyeShape: 'eyes01', irisShape: 'eyes01', noseSize: 100, mouthSize: 100, expression: 'natural', mouthShape: 'smile' });
   assert.equal(bodyShape.head, 75, 'Face reset must not reset the body');
   await face.selectEyeShape('fast');
   sandbox.window.DressLabEyeShapes[0] = variant('eyes01', 'reset-slow');
