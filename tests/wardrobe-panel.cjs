@@ -1,4 +1,4 @@
-// Real wardrobe + SVG thumbnails; minimal DOM events model the tab boundary.
+// Real wardrobe + SVG/PNG thumbnails; minimal DOM events model the tab boundary.
 // Run: node tests/wardrobe-panel.cjs (requires @napi-rs/canvas).
 // This does not verify CSS visibility or native mobile event delivery.
 const assert = require('node:assert/strict');
@@ -25,6 +25,7 @@ class Element {
   fire(type, target = this) { for (const callback of this.listeners.get(type) || []) callback({ target }); }
   closest(selector) {
     if (selector === '[data-wardrobe-item]' && this.dataset.wardrobeItem ||
+        selector === '[data-outfit-set]' && this.dataset.outfitSet ||
         selector === '[data-outfit-slot]' && this.dataset.outfitSlot ||
         selector === '#ui-wardrobe-clear' && this.id === 'ui-wardrobe-clear') return this;
     return this.parent?.closest(selector) || null;
@@ -42,9 +43,14 @@ const opaque = canvas => {
 async function run() {
   const scene = new Element(), panel = new Element(), slots = new Element(), status = new Element();
   scene.dataset.room = 'dress'; scene.dataset.dressTab = 'color';
-  const cards = new Map(), clearButton = new Element(); clearButton.id = 'ui-wardrobe-clear';
+  const sets = new Map(), cards = new Map(), clearButton = new Element(); clearButton.id = 'ui-wardrobe-clear';
   Object.defineProperty(panel, 'innerHTML', { set(html) {
     this.markup = html;
+    for (const match of html.matchAll(/data-outfit-set="([^"]+)"/g)) {
+      const button = new Element();
+      button.dataset.outfitSet = match[1];
+      sets.set(match[1], button);
+    }
     for (const match of html.matchAll(/data-wardrobe-item="([^"]+)"/g)) {
       const card = new Element(); card.dataset.wardrobeItem = match[1];
       card.canvas = createCanvas(210, 320); card.canvas.hidden = true;
@@ -55,6 +61,7 @@ async function run() {
       cards.set(match[1], card);
     }
   } });
+  panel.querySelectorAll = selector => selector === '[data-outfit-set]' ? [...sets.values()] : [];
   panel.querySelector = selector => selector === '#ui-wardrobe-clear' ? clearButton :
     cards.get(/^\[data-wardrobe-item="([^"]+)"\]$/.exec(selector)?.[1]);
   const buttons = slotsOrder.map(id => {
@@ -70,7 +77,12 @@ async function run() {
   const document = { getElementById: id => ({ 'ui-scene': scene, 'ui-selection-status': status })[id],
     createElement(tag) { assert.equal(tag, 'canvas'); return createCanvas(1, 1); } };
   const window = new EventTarget();
-  const context = vm.createContext({ window, document, CustomEvent, console });
+  const asset = url => fs.readFileSync(path.join(root, url.split('?')[0]));
+  class LocalImage extends raster.Image {
+    set src(url) { super.src = asset(url); }
+  }
+  const fetch = async url => ({ ok: true, json: async () => JSON.parse(asset(url)) });
+  const context = vm.createContext({ window, document, CustomEvent, console, fetch, Image: LocalImage });
   vm.runInContext(fs.readFileSync(path.join(root, 'clothes/wardrobe.js'), 'utf8'), context);
   const doll = createCanvas(1206, 2622), ctx = doll.getContext('2d');
   const rig = { canvas: doll, config: { pivots: {} }, angles: {}, ancestors: () => [], renders: 0,
@@ -164,6 +176,53 @@ async function run() {
   assert.equal(wardrobe.getItemState(PANTS).equipped, false);
   assert.ok(buttons.every(button => button.disabled && button.canvas.hidden && opaque(button.canvas) === 0));
   assert.equal(clearButton.disabled, true);
+
+  // A set cannot replace only half the outfit while its partner is missing.
+  panel.fire('click', sets.get('basic'));
+  assert.equal(sets.get('cherry').disabled, true);
+  assert.equal(wardrobe.equipSet('cherry'), false);
+  assert.equal(slot('upper').dataset.equippedItem, TEE);
+  assert.equal(slot('lower').dataset.equippedItem, PANTS);
+  await wardrobe.loadCollection();
+  const looks = window.DressLabWardrobe.sets;
+  assert.equal(sets.size, 4);
+  assert.equal(cards.size, 8);
+  assert.ok([...cards.values()].every(card => !card.disabled && opaque(card.canvas) > 1000));
+  const equipped = () => Array.from(wardrobe.getReviewItems().filter(x => x.equipped), x => x.id).sort();
+  assert.deepEqual(equipped(), [TEE, PANTS].sort(), 'New arrivals never change the initial look');
+  for (const look of looks) {
+    assert.equal(sets.get(look.id).disabled, false);
+    panel.fire('click', sets.get(look.id));
+    assert.equal(sets.get(look.id).getAttribute('aria-pressed'), 'true');
+    assert.equal(outfits.selectedId, look.upper);
+    for (const other of looks) {
+      if (!wardrobe.getItemState(other.lower).equipped) panel.fire('click', cards.get(other.lower));
+      assert.deepEqual(equipped(), [look.upper, other.lower].sort());
+      assert.equal(slot('upper').dataset.equippedItem, look.upper);
+      assert.equal(slot('lower').dataset.equippedItem, other.lower);
+      assert.equal([...sets.values()].filter(button => button.getAttribute('aria-pressed') === 'true').length,
+        Number(look === other));
+    }
+    if (look.id === 'basic') continue;
+    panel.fire('click', sets.get(look.id));
+    for (const [name, id] of [['upper', look.upper], ['lower', look.lower]]) {
+      slots.fire('click', slot(name));
+      assert.equal(outfits.selectedId, id);
+      const native = hash(cards.get(id).canvas);
+      assert.equal(wardrobe.setDyeColor('#8756DB', id), true);
+      assert.notEqual(hash(cards.get(id).canvas), native);
+      panel.fire('click', sets.get('basic'));
+      panel.fire('click', sets.get(look.id));
+      assert.equal(wardrobe.getItemState(id).color, '#8756DB');
+      assert.equal(wardrobe.setDyeColor(wardrobe.defaultColor(id), id), true);
+      assert.equal(hash(cards.get(id).canvas), native);
+    }
+  }
+  panel.fire('click', clearButton);
+  assert.deepEqual(equipped(), []);
+  assert.equal(outfits.selectedId, null);
+  assert.equal(wardrobe.getItemState(TEE).color, '#D27B95');
+  console.log('PASS: 4 sets, 16 combinations, all new thumbnails, dye selection, re-equip and native restore');
 
   wardrobe.pants.ready = false; wardrobe.loadErrors[PANTS] = 'Fixture load failure';
   window.dispatchEvent(new CustomEvent('dresslab:wardrobe-error', { detail: { id: PANTS } }));

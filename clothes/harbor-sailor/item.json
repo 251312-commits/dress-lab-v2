@@ -1,0 +1,27 @@
+{
+  "id": "harbor-sailor",
+  "name": "하버 스카프 세일러 셔츠",
+  "group": "upper",
+  "params": {
+    "formality": 2,
+    "flamboyance": 2,
+    "comfort": 2,
+    "novelty": 0,
+    "exposure": -1
+  },
+  "tags": [
+    "#마린",
+    "#코튼",
+    "#단정한"
+  ],
+  "color": "#383952",
+  "canvas": {
+    "width": 1206,
+    "height": 2622
+  },
+  "parts": [
+    {"id":"leftSleeve","src":"left-sleeve.png","joint":"shoulderL","x":147,"y":944},
+    {"id":"rightSleeve","src":"right-sleeve.png","joint":"shoulderR","x":367,"y":944},
+    {"id":"torso","src":"torso.png","joint":"torso","x":207,"y":913}
+  ]
+}

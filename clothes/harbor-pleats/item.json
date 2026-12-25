@@ -1,0 +1,26 @@
+{
+  "id": "harbor-pleats",
+  "name": "하버 마린 플리츠스커트",
+  "group": "lower",
+  "params": {
+    "formality": 2,
+    "flamboyance": 1,
+    "comfort": 2,
+    "novelty": -1,
+    "exposure": 1
+  },
+  "tags": [
+    "#마린",
+    "#트윌",
+    "#단정한"
+  ],
+  "color": "#F7E8DA",
+  "canvas": {
+    "width": 1206,
+    "height": 2622
+  },
+  "parts": [
+    {"id":"skirt","src":"skirt.png","joint":null,"bodyPart":"09-Hips.PNG","fit":"pelvis","x":85,"y":1268},
+    {"id":"waistband","src":"waistband.png","joint":null,"bodyPart":"09-Hips.PNG","fit":"pelvis","x":170,"y":1214}
+  ]
+}

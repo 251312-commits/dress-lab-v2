@@ -1,13 +1,23 @@
-/* V2 wearable separates: original SVG art in native 1206x2622 coordinates.
- * Garments keep their own pixels and follow the body's shape and joint maps.
- */
+/* V2 wearable separates in native 1206x2622 coordinates. */
 (() => {
   "use strict";
-  const BASE = "./clothes/basic-white-tee/";
-  const PANTS_BASE = "./clothes/basic-charcoal-pants/";
   const TEE_ID = "basic-white-tee";
   const PANTS_ID = "basic-charcoal-pants";
-  const VERSION = "dye-workbench-v1";
+  const VERSION = "outfit-sets-v1";
+  // The renderer and clothes panel share the same order and slot definitions.
+  const sets = [
+    { id: "basic", name: "기본", upper: TEE_ID, lower: PANTS_ID },
+    { id: "cherry", name: "체리", upper: "cherry-blouse", lower: "cherry-ruffles", skirt: true },
+    { id: "harbor", name: "마린", upper: "harbor-sailor", lower: "harbor-pleats", skirt: true },
+    { id: "circuit", name: "트랙", upper: "circuit-track", lower: "circuit-cargo" }
+  ];
+  const catalog = sets.flatMap(set => [
+    { id: set.upper, slot: "upper", joints: ["shoulderL", "shoulderR", "torso"] },
+    { id: set.lower, slot: "lower", joints: set.skirt ? [null, null] :
+      ["kneeL", "kneeR", "hipL", "hipR", null] }
+  ]);
+  const emptyGarment = () => ({ ready: false, equipped: false, item: null, parts: [],
+    fitKey: null, fittedParts: [], color: "#FFFFFF" });
   const TORSO_FILES = new Set([
     "03-Bust.PNG", "06-UpperTorso.PNG", "07-LowerTorso.PNG", "08-TorsoJoint.PNG"
   ]);
@@ -27,34 +37,33 @@
     constructor(rig) {
       if (!rig || typeof rig.render !== "function") throw new Error("A working V2 rig is required");
       this.rig = rig;
-      this.ready = false;
-      this.equipped = false;
-      this.parts = [];
-      this.item = null;
-      this.fitKey = null;
-      this.fittedParts = [];
-      this.pants = { ready: false, equipped: false, item: null, parts: [],
-        fitKey: null, fittedParts: [] };
+      // Keep the two legacy handles used by the rig debug tools.
+      Object.assign(this, emptyGarment());
+      this.pants = { ...emptyGarment(), color: "#4C4E58" };
+      this.garments = new Map(catalog.map(({ id }) => [id,
+        id === TEE_ID ? this : id === PANTS_ID ? this.pants : emptyGarment()]));
       this.loadErrors = {};
-      this.color = "#FFFFFF";
-      this.pants.color = "#4C4E58";
       // Keys are source/fitted image identities. Old fitted canvases can be
       // collected, and a moving wheel never retains an unbounded color list.
       this.dyeImages = new WeakMap();
       rig.wardrobe = this;
     }
 
-    async loadGarment(base, id, joints, count) {
+    static get sets() { return sets; }
+    static get catalog() { return catalog; }
+
+    async loadGarment({ id, slot, joints }) {
+      const base = "./clothes/" + id + "/";
       const response = await fetch(base + "item.json?v=" + VERSION);
       if (!response.ok) throw new Error("의상 데이터 로드 실패: HTTP " + response.status);
       const item = await response.json();
-      if (item.id !== id || item.canvas?.width !== this.rig.canvas.width ||
+      if (item.id !== id || item.group !== slot || item.canvas?.width !== this.rig.canvas.width ||
           item.canvas?.height !== this.rig.canvas.height ||
-          !Array.isArray(item.parts) || item.parts.length !== count) {
+          !Array.isArray(item.parts) || item.parts.length !== joints.length) {
         throw new Error("의상 파츠 데이터가 V2 리그와 맞지 않음");
       }
-      const parts = await Promise.all(item.parts.map(async (part) => {
-        if (!joints.includes(part.joint) || !Number.isFinite(part.x) ||
+      const parts = await Promise.all(item.parts.map(async (part, index) => {
+        if (joints[index] !== part.joint || !Number.isFinite(part.x) ||
             !Number.isFinite(part.y) || !/^[a-z0-9-]+\.(svg|png)$/i.test(part.src)) {
           throw new Error("Invalid clothing part: " + part.id);
         }
@@ -72,32 +81,38 @@
       return { item, parts };
     }
 
+    // Load the starting outfit first. Optional artwork can arrive while the
+    // player is already using the doll; each failed item stays independent.
     async load() {
-      // One failed garment must not hide the other garment or the base doll.
-      const definitions = [
-        [TEE_ID, BASE, ["shoulderL", "shoulderR", "torso"], 3, this],
-        [PANTS_ID, PANTS_BASE, [null, "hipL", "hipR", "kneeL", "kneeR"], 5, this.pants]
-      ];
-      const results = await Promise.allSettled(definitions.map(([id, base, joints, count]) =>
-        this.loadGarment(base, id, joints, count)));
-      results.forEach((result, index) => {
-        const [id, , , , garment] = definitions[index];
-        if (result.status === "fulfilled") {
-          Object.assign(garment, result.value, { fitKey: null, ready: true, equipped: true });
-          garment.color = this.defaultColor(id);
-          delete this.loadErrors[id];
-          window.dispatchEvent(new CustomEvent("dresslab:wardrobe-ready", {
-            detail: { equipped: true, id }
-          }));
-        } else {
-          this.loadErrors[id] = result.reason?.message || "의상 이미지 로드 실패";
-          window.dispatchEvent(new CustomEvent("dresslab:wardrobe-error", {
-            detail: { id, message: this.loadErrors[id] }
-          }));
-        }
-      });
+      // Stable order keeps the shirt selected even if the trousers load first.
+      const defaults = catalog.slice(0, 2);
+      const results = await Promise.allSettled(defaults.map(def => this.loadGarment(def)));
+      results.forEach((result, index) => this.register(defaults[index].id, result, true));
       this.rig.render();
       return this.ready || this.pants.ready;
+    }
+
+    async loadCollection() {
+      const extras = catalog.slice(2);
+      const results = await Promise.allSettled(extras.map(def => this.loadGarment(def)));
+      results.forEach((result, index) => this.register(extras[index].id, result, false));
+    }
+
+    register(id, result, equipped) {
+      const garment = this.garmentFor(id);
+      if (result.status === "rejected") {
+        this.loadErrors[id] = result.reason?.message || "의상 이미지 로드 실패";
+        window.dispatchEvent(new CustomEvent("dresslab:wardrobe-error", {
+          detail: { id, message: this.loadErrors[id] }
+        }));
+        return;
+      }
+      Object.assign(garment, result.value, { fitKey: null, ready: true, equipped });
+      garment.color = this.defaultColor(id);
+      delete this.loadErrors[id];
+      window.dispatchEvent(new CustomEvent("dresslab:wardrobe-ready", {
+        detail: { equipped, id }
+      }));
     }
 
     getItemState(id = TEE_ID) {
@@ -105,13 +120,13 @@
       if (!garment) return null;
       return { id, ready: garment.ready, equipped: garment.equipped,
         color: garment.color, defaultColor: this.defaultColor(id),
-        name: garment.item?.name || (id === TEE_ID ? "베이직 화이트 반팔 티셔츠" : "베이직 차콜 긴바지"),
+        name: garment.item?.name || id,
         error: this.loadErrors[id] || null };
     }
 
     // Read-only metadata for the temporary review panel.
     getReviewItems() {
-      return [TEE_ID, PANTS_ID].map(id => {
+      return catalog.map(({ id }) => {
         const item = this.garmentFor(id).item;
         return { ...this.getItemState(id), params: { ...item?.params },
           tags: Array.isArray(item?.tags) ? [...item.tags] : [] };
@@ -119,7 +134,7 @@
     }
 
     garmentFor(id) {
-      return id === TEE_ID ? this : id === PANTS_ID ? this.pants : null;
+      return this.garments.get(id) || null;
     }
 
     defaultColor(id) {
@@ -137,7 +152,7 @@
       try {
         // Prepare before mutating state so a raster failure cannot commit a
         // color whose artwork the player cannot see.
-        const parts = id === PANTS_ID ? this.fitPantsParts() : this.fitParts();
+        const parts = this.fittedGarment(id);
         for (const part of parts) this.coloredImage(part.image, next, this.defaultColor(id));
         garment.color = next;
         this.rig.render();
@@ -241,23 +256,39 @@
       }
     }
 
-    // Calling without an ID keeps the original shirt-only public API.
-    setEquipped(value, id = TEE_ID) {
-      const garment = id === TEE_ID ? this : id === PANTS_ID ? this.pants : null;
-      if (!garment?.ready) return false;
-      const next = Boolean(value);
-      if (next === garment.equipped) return true;
-      garment.equipped = next;
-      this.rig.render();
-      window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", {
-        detail: { equipped: next, id }
-      }));
+    // Validate a complete look before replacing either slot. Observers see
+    // only the final outfit, even when both old pieces are being removed.
+    changeEquipment(ids, equipped) {
+      if (ids.some(id => !this.garmentFor(id)?.ready)) return false;
+      const slots = new Set(catalog.filter(item => ids.includes(item.id)).map(item => item.slot));
+      const changes = [];
+      for (const { id, slot } of catalog) {
+        if (!slots.has(slot) || (!equipped && !ids.includes(id))) continue;
+        const garment = this.garmentFor(id);
+        const next = equipped && ids.includes(id);
+        if (garment.equipped === next) continue;
+        garment.equipped = next;
+        changes.push({ id, equipped: next });
+      }
+      if (changes.length) this.rig.render();
+      for (const detail of changes) {
+        window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail }));
+      }
       return true;
     }
 
+    setEquipped(value, id = TEE_ID) {
+      return this.changeEquipment([id], Boolean(value));
+    }
+
+    equipSet(setId) {
+      const set = sets.find(set => set.id === setId);
+      return Boolean(set && this.changeEquipment([set.upper, set.lower], true));
+    }
+
     unequipAll() {
-      this.setEquipped(false, TEE_ID);
-      this.setEquipped(false, PANTS_ID);
+      const ids = catalog.filter(({ id }) => this.garmentFor(id).equipped).map(item => item.id);
+      this.changeEquipment(ids, false);
     }
 
     // Same ancestor rotations as the body, including torso idle/gesture rotation.
@@ -323,8 +354,22 @@
         }
         rows.push({ x, scale });
       }
-      // Alpha boundaries move in whole pixels. Smooth only their deformation
-      // offsets so a resized shirt keeps its continuous original SVG outline.
+      // Spread a protruding contour over adjacent rows so a ribbon or a
+      // zipper does not suddenly pinch at the lower edge of the bust.
+      if (shape.bust > 100) {
+        const center = shape.basePivots.torso.x;
+        const scales = rows.map(row => row.scale);
+        for (let i = 1010 - part.y; i < 1160 - part.y; i++) {
+          const row = rows[i];
+          if (!row) continue;
+          for (let j = Math.max(0, i - 42); j <= Math.min(rows.length - 1, i + 42); j++) {
+            const extra = (scales[j] - scales[i]) * (1 - smootherstep(Math.abs(i - j) / 42));
+            row.scale = Math.max(row.scale, scales[i] + extra);
+          }
+          row.x -= (center - part.x) * (row.scale - scales[i]);
+        }
+      }
+      // Alpha boundaries move in whole pixels. Smooth only their offsets.
       const smoothRows = rows.map((_, row) => {
         let offset = 0, stretch = 0, total = 0;
         for (let delta = -10; delta <= 10; delta++) {
@@ -353,21 +398,24 @@
       return { ...part, image: canvas, x: originX };
     }
 
-    fitParts() {
+    fitParts(garment = this) {
       const shape = window.dressLabBodyShape;
       if (!shape?.baseLayers || !shape.basePivots ||
           typeof shape.transformUpperArm !== "function" ||
-          typeof shape.warpRatioLayer !== "function") return this.parts;
+          typeof shape.warpRatioLayer !== "function") return garment.parts;
       const state = shape.getState();
       const key = SHAPE_KEYS.map(key => state[key]).join(",");
-      if (this.fitShape === shape && this.fitKey === key) return this.fittedParts;
-      if (this.fitShape !== shape) this.baseContour = null;
-      this.fitShape = shape;
+      if (garment.fitShape === shape && garment.fitKey === key) return garment.fittedParts;
+      if (this.contourShape !== shape) {
+        this.contourShape = shape;
+        this.baseContour = null;
+      }
+      garment.fitShape = shape;
       // A reset must reproduce the source art exactly, without resampling.
       if (SHAPE_KEYS.every(key => state[key] === 100)) {
-        this.fittedParts = this.parts;
-        this.fitKey = key;
-        return this.fittedParts;
+        garment.fittedParts = garment.parts;
+        garment.fitKey = key;
+        return garment.fittedParts;
       }
       const torsoChanged = ["upperTorso", "bust", "waist", "hips"]
         .some(key => state[key] !== 100);
@@ -375,7 +423,7 @@
         this.baseContour = this.torsoContour([...shape.baseLayers.values()]);
       }
       const currentContour = torsoChanged ? this.torsoContour(this.rig.layers) : null;
-      this.fittedParts = this.parts.map(part => {
+      garment.fittedParts = garment.parts.map(part => {
         let fitted = part;
         if (part.joint === "torso") {
           if (torsoChanged) fitted = this.fitTorso(part, shape, currentContour);
@@ -391,20 +439,24 @@
         }
         return { ...part, ...shape.warpRatioLayer(fitted) };
       });
-      this.fitKey = key;
-      return this.fittedParts;
+      garment.fitKey = key;
+      return garment.fittedParts;
     }
 
     // The garment follows the BODY's row axes, not its own loose silhouette.
     // In particular, calf factors use the original foot endpoint even though
     // trousers stop at the ankle. Blend width and ratio in one inverse raster.
-    pantsMapping(part, shape) {
+    pantsMapping(part, shape, parts = this.pants.parts) {
       const body = shape.sources.get(part.bodyPart);
       if (!body) throw new Error("Missing pants body reference: " + part.bodyPart);
       const lowerTorso = shape.sources.get("07-LowerTorso.PNG");
       const first = source => source.rows.find(Boolean);
       const last = source => [...source.rows].reverse().find(Boolean);
-      const endpoints = new Map([body, lowerTorso].filter(Boolean)
+      // Both sides of a textured knee overlap must sample the same body
+      // rows. Otherwise stripes split as soon as calf or thigh width changes.
+      const other = part.side && parts.find(p => p.side === part.side && p.fit !== part.fit);
+      const neighbor = other && shape.sources.get(other.bodyPart);
+      const endpoints = new Map([body, lowerTorso, neighbor].filter(Boolean)
         .map(source => [source, [first(source), last(source)]]));
       const bodyRow = (source, y) => {
         const [start, end] = endpoints.get(source);
@@ -427,15 +479,17 @@
       const rows = [];
       for (let index = 0; index <= height; index++) {
         const y = part.y + index;
-        const source = isPelvis && y < 1280 ? lowerTorso : body;
-        const kind = isPelvis && y < 1280 ? "lowerTorso" : part.fit;
+        const acrossKnee = neighbor && (part.fit === "upper" ? y > kneeY : y < kneeY);
+        const source = isPelvis && y < 1280 ? lowerTorso : acrossKnee ? neighbor : body;
+        const kind = isPelvis && y < 1280 ? "lowerTorso" : acrossKnee ? other.fit : part.fit;
         const row = bodyRow(source, y);
         let axis = row.axis;
         if (!isPelvis) {
-          const distance = part.fit === "upper"
+          const distance = kind === "upper"
             ? Math.min(Math.abs(y - kneeY), Math.abs(y - 1330))
             : Math.abs(y - kneeY);
           const smoothAxis = (row.smoothLeft + row.smoothRight) / 2;
+          if (Math.abs(y - kneeY) < 24) axis = shape.basePivots["knee" + side].x;
           axis += (smoothAxis - axis) * smootherstep(distance / 24);
         }
         rows.push({ axis, scale: shape.factor(kind, side, y, source) });
@@ -460,8 +514,7 @@
       };
     }
 
-    fitPantsParts() {
-      const garment = this.pants;
+    fitPantsParts(garment = this.pants) {
       const shape = window.dressLabBodyShape;
       if (!shape?.sources || typeof shape.inverseSprite !== "function") return garment.parts;
       const state = shape.getState();
@@ -471,22 +524,25 @@
       garment.fittedParts = PANTS_SHAPE_KEYS.every(key => state[key] === 100)
         ? garment.parts
         : garment.parts.map(part => {
-          const map = this.pantsMapping(part, shape);
+          const map = this.pantsMapping(part, shape, garment.parts);
           return shape.inverseSprite(part, shape.mappedSpriteBounds(part, map.forward), map.inverse);
         });
       garment.fitKey = key;
       return garment.fittedParts;
     }
 
-    draw(ctx) {
-      // Lower separates precede the shirt, whose hem overlaps the waistband.
-      if (this.pants.ready && this.pants.equipped) {
-        this.drawParts(ctx, this.fitPantsParts(), PANTS_ID);
-      }
-      if (!this.ready || !this.equipped) return;
+    fittedGarment(id) {
+      const garment = this.garmentFor(id);
+      return garment === this.pants || garment.item?.group === "lower"
+        ? this.fitPantsParts(garment) : this.fitParts(garment);
+    }
 
-      // Draw sleeves behind the garment's torso so the shoulder join is hidden.
-      this.drawParts(ctx, this.fitParts(), TEE_ID);
+    draw(ctx) {
+      // Waistbands stay underneath the shirt hem.
+      for (const slot of ["lower", "upper"]) {
+        const item = catalog.find(entry => entry.slot === slot && this.garmentFor(entry.id).equipped);
+        if (item) this.drawParts(ctx, this.fittedGarment(item.id), item.id);
+      }
     }
 
     drawParts(ctx, parts, id = TEE_ID) {
