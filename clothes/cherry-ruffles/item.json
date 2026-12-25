@@ -1,0 +1,26 @@
+{
+  "id": "cherry-ruffles",
+  "name": "체리 레이스 캉캉스커트",
+  "group": "lower",
+  "params": {
+    "formality": 0,
+    "flamboyance": 5,
+    "comfort": 2,
+    "novelty": 2,
+    "exposure": 1
+  },
+  "tags": [
+    "#로맨틱",
+    "#레이스",
+    "#러블리"
+  ],
+  "color": "#AF3554",
+  "canvas": {
+    "width": 1206,
+    "height": 2622
+  },
+  "parts": [
+    {"id":"skirt","src":"skirt.png","joint":null,"bodyPart":"09-Hips.PNG","fit":"pelvis","x":85,"y":1268},
+    {"id":"waistband","src":"waistband.png","joint":null,"bodyPart":"09-Hips.PNG","fit":"pelvis","x":170,"y":1214}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "circuit-cargo",
+  "name": "서킷 라인 카고 팬츠",
+  "group": "lower",
+  "params": {
+    "formality": -4,
+    "flamboyance": 2,
+    "comfort": 4,
+    "novelty": 2,
+    "exposure": -5
+  },
+  "tags": [
+    "#스트리트",
+    "#나일론",
+    "#스포티"
+  ],
+  "color": "#47444F",
+  "canvas": {
+    "width": 1206,
+    "height": 2622
+  },
+  "parts": [
+    {"id":"lowerLegL","src":"left-lower-leg.png","joint":"kneeL","x":90,"y":1525,"bodyPart":"12-LowerLeg(L).PNG","fit":"lower","side":"L"},
+    {"id":"lowerLegR","src":"right-lower-leg.png","joint":"kneeR","x":309,"y":1525,"bodyPart":"13-LowerLeg(R).PNG","fit":"lower","side":"R"},
+    {"id":"upperLegL","src":"left-upper-leg.png","joint":"hipL","x":130,"y":1280,"bodyPart":"10-UpperLeg(L).PNG","fit":"upper","side":"L"},
+    {"id":"upperLegR","src":"right-upper-leg.png","joint":"hipR","x":313,"y":1280,"bodyPart":"11-UpperLeg(R).PNG","fit":"upper","side":"R"},
+    {"id":"pelvis","src":"pelvis.png","joint":null,"x":148,"y":1215,"bodyPart":"09-Hips.PNG","fit":"pelvis"}
+  ]
+}

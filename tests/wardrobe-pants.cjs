@@ -208,6 +208,13 @@ function geometry({ window, wardrobe, rig }) {
     const knee = shape.basePivots['knee' + side], hip = shape.basePivots['hip' + side];
     const expectedOffset = (hip.x - shape.basePivots.torso.x) * (1.2 * 1.0875 - 1);
     const map = wardrobe.pantsMapping(lower, shape);
+    const upper = parts.find(part => part.fit === 'upper' && part.side === side);
+    const upperMap = wardrobe.pantsMapping(upper, shape);
+    for (const dy of [-60, -15, 0, 15, 60]) {
+      const x = knee.x + (side === 'L' ? -62 : 62);
+      approx(map.forward(x, knee.y + dy)[0], upperMap.forward(x, knee.y + dy)[0],
+        'A stripe crossing the knee uses identical coordinates in both overlapping pieces');
+    }
     approx(map.forward(knee.x, knee.y)[0], knee.x + expectedOffset,
       'Knee follows the same pelvis translation as both leg sprites', 0.0002);
     const y = 1870, left = map.forward(knee.x - 10, y), right = map.forward(knee.x + 10, y);

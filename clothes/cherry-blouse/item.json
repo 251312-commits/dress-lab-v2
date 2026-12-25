@@ -1,0 +1,27 @@
+{
+  "id": "cherry-blouse",
+  "name": "체리 리본 퍼프 블라우스",
+  "group": "upper",
+  "params": {
+    "formality": 2,
+    "flamboyance": 4,
+    "comfort": 0,
+    "novelty": 1,
+    "exposure": -1
+  },
+  "tags": [
+    "#로맨틱",
+    "#새틴",
+    "#러블리"
+  ],
+  "color": "#F1A5B4",
+  "canvas": {
+    "width": 1206,
+    "height": 2622
+  },
+  "parts": [
+    {"id":"leftSleeve","src":"left-sleeve.png","joint":"shoulderL","x":147,"y":944},
+    {"id":"rightSleeve","src":"right-sleeve.png","joint":"shoulderR","x":367,"y":944},
+    {"id":"torso","src":"torso.png","joint":"torso","x":207,"y":913}
+  ]
+}

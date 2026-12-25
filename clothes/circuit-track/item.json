@@ -1,0 +1,27 @@
+{
+  "id": "circuit-track",
+  "name": "서킷 스타 트랙 집업",
+  "group": "upper",
+  "params": {
+    "formality": -3,
+    "flamboyance": 2,
+    "comfort": 4,
+    "novelty": 1,
+    "exposure": -2
+  },
+  "tags": [
+    "#스포츠",
+    "#저지",
+    "#스포티"
+  ],
+  "color": "#9DD9C4",
+  "canvas": {
+    "width": 1206,
+    "height": 2622
+  },
+  "parts": [
+    {"id":"leftSleeve","src":"left-sleeve.png","joint":"shoulderL","x":147,"y":944},
+    {"id":"rightSleeve","src":"right-sleeve.png","joint":"shoulderR","x":367,"y":944},
+    {"id":"torso","src":"torso.png","joint":"torso","x":207,"y":913}
+  ]
+}
