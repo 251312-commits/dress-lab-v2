@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const makeupSource = fs.readFileSync(path.join(__dirname, '../ui/makeup.js'), 'utf8');
 const source = fs.readFileSync(path.join(__dirname, '../ui/care-room.js'), 'utf8');
 
 function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
@@ -53,6 +54,7 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
         ? this.image || null : nodes[selector] || null;
     }
     querySelectorAll(selector) {
+      if (selector === '.ui-care-tool:not(:disabled)') return this.querySelectorAll('.ui-care-tool').filter(b => !b.disabled);
       if (selector === '.ui-care-tool') return viewport.children.map(slot => slot.children[0]);
       if (selector === '.ui-care-tab') return this.tabs || [];
       if (selector === '.ui-care-shelf-page') return this.dots || [];
@@ -102,7 +104,8 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
   const scene = new Node('scene'); scene.parentElement = document; scene.dataset.room = 'care';
   careRoom = new Node('care'); viewport = new Node('viewport');
   const selectors = { '.ui-facial-overall': 'overall', '.ui-facial-overall__value': 'value',
-    '.ui-care-dialog': 'dialog', '#ui-care-dialog-text': 'text', '#ui-care-talk': 'talk',
+    '.ui-hair-colors': 'palette', '.ui-hair-custom': 'custom', 'input': 'color',
+    '.ui-hair-hint': 'hint', '.ui-care-dialog': 'dialog', '#ui-care-dialog-text': 'text', '#ui-care-talk': 'talk',
     '.ui-care-shelf': 'shelf', '.ui-care-tools': 'viewport', '.ui-care-basin': 'basin',
     '[data-shelf-direction="-1"]': 'arrow', '[data-shelf-direction="1"]': 'arrow', '.ui-care-shelf-pages': 'pages' };
   for (const [selector, kind] of Object.entries(selectors)) {
@@ -112,10 +115,17 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
   nodes['[data-shelf-direction="-1"]'].dataset.shelfDirection = '-1';
   nodes['[data-shelf-direction="1"]'].dataset.shelfDirection = '1';
   const status = new Node('status'); document.hidden = false;
-  document.getElementById = id => id === 'ui-scene' ? scene : id === 'ui-selection-status' ? status : null;
+  const board = new Node('artboard');
+  document.getElementById = id => id === 'artboard' ? board : id === 'ui-scene' ? scene : id === 'ui-selection-status' ? status : null;
   document.createElement = () => careRoom;
   window.matchMedia = () => ({ matches: true });
   window.DressLabFacialCare = { getState: () => initial };
+  window.DressLabHairCare = { colors: [], getState: () => ({ phase: 'style', selectedTool: 'bob' }),
+    styles: [{ id: 'bob', label: '별핀 단발' }] };
+  vm.runInNewContext(makeupSource, { window });
+  window.DressLabMakeupPanel = { create: () => ({ sync(tool, state, visible) {
+    window.makeupPanel = { tool, state, visible };
+  } }) };
   vm.runInNewContext(source, { window, document, CustomEvent: Event,
     performance: { now: () => 1000 }, requestAnimationFrame: fn => { fn(); return 1; }, console });
   const api = window.DressLabCareRoom; api.setTab('facial'); emitted.length = 0; scrollCalls.length = 0;
@@ -394,9 +404,8 @@ console.log('Care-room input tests passed: gesture axes/cancellation, keyboard, 
 {
   const app = fixture();
   const engine = app.window.DressLabFacialCare;
-  let calls = 0, picked = null;
+  let calls = 0;
   engine.finishPhase = () => { calls++; return true; };
-  engine.selectMakeup = id => { picked = id; return true; };
   const publish = detail => app.fire(app.window, 'dresslab:facial-state', { detail });
   publish({ phase: 'initial', active: true, overallProgress: 1 });
   assert.equal(calls, 1);
@@ -404,24 +413,35 @@ console.log('Care-room input tests passed: gesture axes/cancellation, keyboard, 
   assert.equal(app.careRoom.dataset.facialPhase, 'makeup');
   assert.equal(app.nodes['.ui-facial-overall'].hidden, true);
   assert.equal(app.nodes['#ui-care-talk'].hidden, true);
-  assert.equal(app.viewport.querySelectorAll('.ui-care-tool').length, 3);
-  app.fire(app.tool('rose'), 'click', { detail: 0 });
-  assert.equal(picked, 'rose');
-  assert.equal(app.api.selectedTool, 'rose');
+  assert.equal(app.viewport.querySelectorAll('.ui-care-tool').length, 6);
+  assert.equal(app.window.makeupPanel.visible, true);
+  assert.equal(app.window.makeupPanel.tool, null);
+  app.fire(app.tool('liner'), 'click', { detail: 0 });
+  assert.equal(app.api.selectedTool, 'liner');
+  publish({ phase: 'makeup', makeup: { liner: { color: '#AA5678' } }, active: false, overallProgress: 1 });
+  assert.equal(app.window.makeupPanel.tool, 'liner');
+  assert.equal(app.tool('liner').dataset.applied, 'true');
+  app.fire(app.tool('liner'), 'click', { detail: 0 });
+  assert.equal(app.window.makeupPanel.tool, null);
+  assert.equal(app.nodes['.ui-hair-colors'].hidden, true);
   app.api.setTab('hair');
+  assert.equal(app.nodes['.ui-hair-colors'].hidden, false);
+  assert.equal(app.window.makeupPanel.visible, false);
   app.scene.dataset.room = 'dress';
   app.fire(app.window, 'dresslab:room-change', { detail: { room: 'dress' } });
   publish({ phase: 'removal', selectedTool: 'towel', removalProgress: 0, active: false });
   app.scene.dataset.room = 'care';
   app.fire(app.window, 'dresslab:room-change', { detail: { room: 'care' } });
   assert.equal(app.api.currentTab, 'facial');
+  assert.equal(app.nodes['.ui-hair-colors'].hidden, true);
+  assert.equal(app.window.makeupPanel.visible, false);
   assert.equal(app.viewport.querySelectorAll('.ui-care-tool').length, 1);
   assert.equal(app.api.selectedTool, 'towel');
   assert.equal(app.nodes['.ui-care-basin'].hidden, false);
   publish({ phase: 'removal', selectedTool: 'towel', removalProgress: 1, active: true });
   assert.equal(calls, 2);
   publish({ phase: 'makeup', makeup: null, active: false, overallProgress: 1 });
-  assert.equal(app.viewport.querySelectorAll('.ui-care-tool').length, 3);
+  assert.equal(app.viewport.querySelectorAll('.ui-care-tool').length, 6);
   assert.equal(app.api.selectedTool, null);
 }
 console.log('PASS: facial UI transitions and makeup selection.');

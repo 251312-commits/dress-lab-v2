@@ -11,7 +11,7 @@
   const ACTIVE_CUSTOMER_KEY = "dresslab-v2:active-care-customer";
   const validCustomer = id => typeof id === "string" && id.trim().length > 0 && id.length <= 160;
   const customerKey = id => id === DEFAULT_CUSTOMER ? STORAGE_KEY : STORAGE_KEY + ":customer:" + encodeURIComponent(id);
-  const MAKEUP = { rose: "#D77E91", peach: "#E6A17E", berry: "#B76C9B" };
+  const makeup = window.DressLabMakeup;
   const CHEEKS = [{ x: 220, y: 857 }, { x: 438, y: 857 }];
   const PREVIOUS_STORAGE_KEYS = ["dresslab-v2:facial-care:v3", "dresslab-v2:facial-care:v2"];
   const TOOLS = ["cleanser", "towel", "serum", "cream", "roller"];
@@ -127,6 +127,8 @@
       this.phase = "initial";
       this.makeup = null;
       this.makeupAlpha = [0, 0];
+      this.makeupHistory = [];
+      this.makeupGroup = null;
     }
 
     // Future reception system calls setCustomer(id); a new ID starts clean.
@@ -163,10 +165,42 @@
     }
 
     selectMakeup(id) {
+      const preset = makeup.presets.find(item => item.id === id);
+      return preset ? this.applyMakeup(preset.layers) : false;
+    }
+
+    setMakeupLayer(id, value, group) {
+      const tool = makeup.tools.find(item => item.id === id);
+      if (!tool || (value !== null && !makeup.valid(tool, value))) return false;
+      const next = { ...this.makeup };
+      if (value === null) delete next[id];
+      else next[id] = value;
+      return this.applyMakeup(next, group);
+    }
+
+    clearMakeup() { return this.applyMakeup(null); }
+
+    undoMakeup() {
+      if (!this.makeupHistory.length) return false;
+      return this.applyMakeup(this.makeupHistory.at(-1), null, true);
+    }
+
+    applyMakeup(layers, group, undo = false) {
       if (this.phase !== "makeup" || window.DressLabRooms?.current !== "care" ||
-          window.DressLabCareRoom?.currentTab !== "facial" || !Object.hasOwn(MAKEUP, id)) return false;
-      this.makeup = id;
-      this.makeupAlpha = [1, 1];
+          window.DressLabCareRoom?.currentTab !== "facial") return false;
+      const next = makeup.copy(layers);
+      if (undo) this.makeupHistory.pop();
+      else {
+        if (JSON.stringify(this.makeup) === JSON.stringify(next)) return true;
+        // A continuous slider drag counts as one change.
+        if (!group || this.makeupGroup !== group) {
+          this.makeupHistory.push(this.makeup);
+          if (this.makeupHistory.length > 25) this.makeupHistory.shift();
+        }
+      }
+      this.makeupGroup = group;
+      this.makeup = next;
+      this.makeupAlpha = next ? [1, 1] : [0, 0];
       this.save();
       this.publish();
       this.requestRender();
@@ -175,7 +209,8 @@
 
     roomChanged(room) {
       // A real room exit, not a tab switch, schedules removal for the next visit.
-      if (this.lastRoom === "care" && room !== "care" && this.phase === "makeup") {
+      if (this.lastRoom === "care" && room !== "care" && this.phase === "makeup" && this.makeup) {
+        this.makeupHistory = [];
         this.phase = "removal";
         this.chooseTool("towel");
         this.towelWet = false;
@@ -243,10 +278,15 @@
           (saved.version === 4 ? saved.towelWet : this.careWork.towel > 0);
         if (["makeup", "removal"].includes(saved.phase) && this.overallProgress() >= 1 - 1e-9) {
           this.phase = saved.phase;
-          if (Object.hasOwn(MAKEUP, saved.makeup) && Array.isArray(saved.makeupAlpha) &&
+          const restored = makeup.copy(saved.makeup);
+          if (restored && Array.isArray(saved.makeupAlpha) &&
               saved.makeupAlpha.length === 2 && saved.makeupAlpha.every(a => Number.isFinite(a) && a >= 0 && a <= 1)) {
-            this.makeup = saved.makeup;
+            this.makeup = restored;
             this.makeupAlpha = saved.makeupAlpha.slice();
+          }
+          if (this.makeupAlpha.every(a => a === 0)) {
+            this.makeup = null;
+            this.phase = "makeup";
           }
           if (this.phase === "removal") this.selectedTool = "towel";
           else this.towelWet = false;
@@ -333,7 +373,8 @@
     // Detailed copies are for save/debug/tests, not percentages or UI badges.
     getState() {
       return { active: this.active, ready: Boolean(this.rig), selectedTool: this.selectedTool,
-        customerId: this.customerId, phase: this.phase, makeup: this.makeup,
+        customerId: this.customerId, phase: this.phase, makeup: makeup.copy(this.makeup),
+        canUndoMakeup: this.makeupHistory.length > 0,
         makeupAlpha: this.makeupAlpha.slice(), removalProgress: 1 - sum(this.makeupAlpha) / 2,
         recommendedTool: this.recommend(), lastUsed: this.lastUsed,
         overallProgress: this.overallProgress(), careWork: { ...this.careWork }, towelWet: this.towelWet,
@@ -347,7 +388,8 @@
     publish() {
       window.dispatchEvent(new CustomEvent("dresslab:facial-state", { detail: {
         active: this.active, ready: Boolean(this.rig), selectedTool: this.selectedTool,
-        customerId: this.customerId, phase: this.phase, makeup: this.makeup,
+        customerId: this.customerId, phase: this.phase, makeup: makeup.copy(this.makeup),
+        canUndoMakeup: this.makeupHistory.length > 0,
         removalProgress: 1 - sum(this.makeupAlpha) / 2,
         recommendedTool: this.recommend(), overallProgress: this.overallProgress(), towelWet: this.towelWet
       } }));
@@ -701,7 +743,11 @@
       if (this.phase === "removal") {
         if (stroke.kind === "tool" && stroke.tool === "towel" && this.towelWet) {
           CHEEKS.forEach((cheek, i) => {
-            const weight = brushWeight(Math.hypot(cheek.x - point.x, cheek.y - point.y), 45, 120);
+            // Each pass cleans one side, including its brow and eyelid. A pass
+            // along the centre of the lips reaches both sides of the towel.
+            const x = clamp(point.x, cheek.x - 25, cheek.x + 25);
+            const y = clamp(point.y, 717, 885);
+            const weight = brushWeight(Math.hypot(x - point.x, y - point.y), 48, 138);
             this.makeupAlpha[i] = Math.max(0, this.makeupAlpha[i] - work * 2.5 * weight);
             if (this.makeupAlpha[i] < .005) this.makeupAlpha[i] = 0;
           });
@@ -807,6 +853,17 @@
     }
 
     draw(ctx) {
+      if (this.phase === "makeup" && this.bodyShape?.headNeckAnchors) {
+        // Frame the face left of the palette at any head size or neck length.
+        const { x, jawY } = this.bodyShape.headNeckAnchors;
+        const zoom = 2.19 * 100 / this.bodyShape.head;
+        const top = 1480 - (jawY + this.bodyShape.neckOffsetY()) * zoom;
+        const camera = "translate(" + (465 - x * zoom) * 100 / canvas.width + "%, " +
+          top * 100 / canvas.height + "%) scale(" + zoom + ")";
+        if (canvas.style.getPropertyValue("--makeup-camera") !== camera) {
+          canvas.style.setProperty("--makeup-camera", camera);
+        }
+      }
       if (!this.active && !this.makeup) return;
       ctx.save();
       const shape = this.bodyShape;
@@ -815,21 +872,12 @@
         ctx.translate(x, jawY + shape.neckOffsetY());
         ctx.scale(scale, scale); ctx.translate(-x, -jawY);
       }
-      this.clipFace(ctx);
-      if (this.makeup) {
-        CHEEKS.forEach((cheek, i) => {
-          if (this.makeupAlpha[i] <= 0) return;
-          ctx.save();
-          ctx.globalAlpha = this.makeupAlpha[i] * .65;
-          const tint = ctx.createRadialGradient(cheek.x, cheek.y, 0, cheek.x, cheek.y, 43);
-          tint.addColorStop(0, MAKEUP[this.makeup]);
-          tint.addColorStop(1, MAKEUP[this.makeup] + "00");
-          ctx.fillStyle = tint;
-          ctx.beginPath(); ctx.arc(cheek.x, cheek.y, 43, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        });
+      if (this.phase !== "initial") {
+        if (this.makeup?.blush) window.DressLabMakeupArt.cheeks(ctx, this.makeup.blush, this.makeupAlpha);
+        ctx.restore();
+        return;
       }
-      if (this.phase !== "initial") { ctx.restore(); return; }
+      this.clipFace(ctx);
       CELLS.forEach((cell, index) => {
         if (this.dirt[index] > VISIBLE.dirt) {
           ctx.fillStyle = "rgba(166,127,119," + this.dirt[index] * .3 + ")";

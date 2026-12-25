@@ -1,0 +1,240 @@
+/* Same 1206 × 2622 portrait coordinate system as the treatment shelf. */
+#artboard[data-room="care"][data-care-tab="facial"][data-facial-phase="makeup"] #character {
+  transform: var(--makeup-camera, translate(-21%, -21%) scale(2.19));
+}
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-tabs { top: 46px; }
+.ui-makeup[hidden] { display: none; }
+.ui-makeup {
+  --ink: #493138;
+  --edge: #e3cdd0;
+  --rose: #a13d5e;
+  --tint: #ffedf1;
+  color: var(--ink);
+  font-size: 37px;
+  font-weight: 650;
+  letter-spacing: -.04em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ui-makeup button {
+  border: 4px solid var(--edge);
+  border-radius: 32px;
+  background: white;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  padding: 0;
+}
+.ui-makeup button[aria-pressed="true"] {
+  color: var(--rose);
+  background: var(--tint);
+  border-color: var(--rose);
+}
+.ui-makeup button:disabled { opacity: .42; cursor: default; }
+.makeup-side {
+  position: absolute;
+  right: 26px;
+  top: 315px;
+  height: 1260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  background: #fffffff5;
+  border: 4px solid var(--edge);
+  border-radius: 68px;
+  box-shadow: 0 10px 35px #8a4b5c19;
+  pointer-events: auto;
+}
+.makeup-side strong { font-size: 40px; line-height: 1.3; }
+.makeup-presets { width: 260px; }
+.makeup-presets button {
+  width: 226px;
+  height: 342px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  font-size: 35px;
+  border-color: transparent;
+}
+.makeup-presets img {
+  display: block;
+  width: 200px;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 36px;
+  background: var(--tint);
+}
+.makeup-palette { display: flex; gap: 5px; }
+.makeup-palette i { width: 30px; height: 30px; border-radius: 50%; }
+.makeup-shades { width: 165px; padding: 13px 0; }
+.makeup-shades button, .makeup-custom {
+  width: 130px;
+  height: 125px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+}
+.makeup-shades button i, .makeup-custom span {
+  display: grid;
+  place-items: center;
+  width: 99px;
+  height: 99px;
+  border-radius: 50%;
+  background: var(--shade);
+  box-shadow: inset 0 0 0 3px #50253119;
+}
+.makeup-shades button[aria-pressed="true"] { background: transparent; }
+.makeup-shades button[aria-pressed="true"] i,
+.makeup-custom[data-active="true"] span {
+  outline: 6px solid var(--ink);
+  outline-offset: 7px;
+}
+.makeup-shades button[aria-pressed="true"] i::after {
+  content: "";
+  width: 32px;
+  height: 16px;
+  transform: translateY(-5px) rotate(-45deg);
+  border: solid #fff;
+  border-width: 0 0 8px 8px;
+  filter: drop-shadow(0 1px 4px #421f2cb0);
+}
+.makeup-custom { position: relative; cursor: pointer; }
+.makeup-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.makeup-custom span {
+  background: conic-gradient(#fd8797,#ffd994,#b3dfab,#9dd7ff,#c1acf8,#fd8797);
+  font: 700 61px/1 sans-serif;
+  color: white;
+  text-shadow: 0 2px 8px #421f2c8a;
+}
+.makeup-custom[data-active="true"] span { background: var(--custom); }
+.makeup-custom:focus-within { outline: 6px solid #426e8f; }
+.makeup-options {
+  position: absolute;
+  top: 1630px;
+  bottom: 645px;
+  left: 0;
+  right: 0;
+  padding: 18px 36px;
+  background: #fffaf9;
+  border-top: 4px solid var(--edge);
+  pointer-events: auto;
+}
+.makeup-adjust, .makeup-start, .makeup-shapes, .makeup-adjust label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+}
+.makeup-adjust { height: 127px; }
+.makeup-adjust button, .makeup-start button { height: 122px; padding: 0 30px; }
+.makeup-adjust label { flex: 1; justify-content: center; }
+.makeup-adjust input {
+  width: 414px;
+  height: 115px;
+  margin: 0;
+  accent-color: var(--rose);
+  touch-action: none;
+}
+.makeup-adjust input::-webkit-slider-runnable-track {
+  height: 22px;
+  background: linear-gradient(90deg, #f9dce3, #af4565);
+  border-radius: 18px;
+}
+.makeup-adjust input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 66px;
+  height: 66px;
+  background: #fff;
+  border: 8px solid var(--rose);
+  border-radius: 50%;
+  margin-top: -22px;
+}
+@supports selector(input::-webkit-slider-thumb) {
+  .makeup-adjust input { -webkit-appearance: none; background: transparent; }
+}
+.makeup-adjust output {
+  min-width: 114px;
+  text-align: right;
+  font-size: 36px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-makeup [data-edit="undo"] { width: 130px; padding: 0; display: grid; place-items: center; }
+.ui-makeup [data-edit="undo"] svg {
+  width: 58px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.makeup-shapes { margin-top: 14px; gap: 15px; }
+.makeup-shapes button {
+  flex: 1;
+  height: 152px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  font-size: 36px;
+}
+.makeup-shapes button[data-edit="remove"] { flex: 0 0 180px; }
+.makeup-start { padding: 30px 48px; }
+.makeup-start div { flex: 1; }
+.makeup-start strong { font-size: 56px; }
+.makeup-summary { display: block; margin-top: 12px; color: #87616e; }
+
+/* All six tools remain visible without paging, including on a narrow phone. */
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-shelf {
+  background: white;
+  border-top: 4px solid #e3cdd0;
+}
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-shelf__line { display: none; }
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-tools {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 322px;
+  scroll-snap-type: none;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-tool-slot {
+  flex-basis: calc(100% / 6);
+  height: 315px;
+  padding-top: 21px;
+}
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-tool {
+  width: 192px;
+  height: 278px;
+  padding: 24px 0;
+  gap: 20px;
+  border-radius: 36px !important;
+  font-size: 34px !important;
+  touch-action: manipulation;
+}
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-tool[aria-pressed="true"] {
+  background: #ffedf1 !important;
+  box-shadow: inset 0 0 0 5px #b54a69 !important;
+  color: #a13d5e;
+}
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-tool__art,
+.ui-care-room[data-care-tab="facial"][data-facial-phase="makeup"] .ui-care-tool__art img {
+  width: 156px;
+  height: 161px;
+  flex-basis: 161px;
+}
+.ui-care-tool[data-applied="true"] .ui-care-tool__art::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  right: 1px;
+  width: 41px;
+  height: 41px;
+  border: 5px solid #fff;
+  box-shadow: 0 0 0 2px #57213626;
+  border-radius: 50%;
+  background: var(--applied);
+}

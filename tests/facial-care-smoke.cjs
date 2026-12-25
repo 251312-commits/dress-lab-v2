@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'ui/facial-care.js'), 'utf8');
+const makeupSource = fs.readFileSync(path.join(root, 'ui/makeup.js'), 'utf8');
 const rigSource = fs.readFileSync(path.join(root, 'rig/rig.js'), 'utf8');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'rig/rig.json'), 'utf8'));
 const tools = ['cleanser', 'towel', 'serum', 'cream', 'roller'];
@@ -91,6 +92,7 @@ function setup({ storage = new Map(), blockedStorage = false, rect, shape: chang
     requestAnimationFrame(fn) { rafs.set(++frameId, fn); return frameId; },
     cancelAnimationFrame(id) { rafs.delete(id); }
   };
+  vm.runInNewContext(makeupSource, sandbox, { filename: 'ui/makeup.js' });
   vm.runInNewContext(source, sandbox, { filename: 'ui/facial-care.js' });
   const rig = { config: structuredClone(config), angles: { torso: 0 },
     root: { x: 0, y: 0, scaleX: 1, scaleY: 1 }, rootAnchor: { x: 328.6, y: 2050 },
@@ -844,13 +846,40 @@ console.log('keyboard split, no auto-selection, appearance-safe reset, storage f
   cycle.pointer('pointerup', point);
   assert.equal(cycle.care.finishPhase(), true);
   assert.equal(cycle.care.getState().phase, 'makeup');
-  assert.equal(cycle.care.selectMakeup('rose'), true);
+  assert.equal(cycle.care.selectMakeup('rose'), false, 'Old tints are no longer offered');
+  assert.equal(cycle.care.selectMakeup('cherry'), true);
+  const cherry = plain(cycle.care.getState().makeup);
+  assert.equal(Object.keys(cherry).length, 6);
+  const custom = { shape: 0, color: '#A110AD', intensity: 55 };
+  assert.ok(cycle.care.setMakeupLayer('liner', custom));
+  assert.deepEqual(plain(cycle.care.getState().makeup), { ...cherry, liner: custom });
+  assert.equal(cycle.care.setMakeupLayer('lip', { ...custom, shape: 3 }), false);
+  assert.equal(cycle.care.setMakeupLayer('lip', { ...custom, color: 'invalid' }), false);
+  assert.equal(cycle.care.setMakeupLayer('lip', { ...custom, intensity: 0 }), false);
+  assert.equal(cycle.care.setMakeupLayer('unknown', custom), false);
+  const group = {};
+  for (const intensity of [20, 30, 40]) {
+    assert.ok(cycle.care.setMakeupLayer('liner', { ...custom, intensity }, group));
+  }
+  assert.ok(cycle.care.undoMakeup());
+  assert.deepEqual(plain(cycle.care.getState().makeup.liner), custom);
+  cycle.care.getState().makeup.lip.shape = 2;
+  assert.equal(cycle.care.getState().makeup.lip.shape, cherry.lip.shape);
+  assert.ok(cycle.care.setMakeupLayer('blush', null));
+  assert.equal(cycle.care.getState().makeup.blush, undefined);
+  assert.ok(cycle.care.clearMakeup());
+  assert.equal(cycle.care.getState().makeup, null);
+  assert.ok(cycle.care.undoMakeup());
+  assert.ok(cycle.care.undoMakeup());
+  assert.deepEqual(plain(cycle.care.getState().makeup), { ...cherry, liner: custom });
   assert.deepEqual(plain(cycle.care.getState().makeupAlpha), [1, 1]);
   cycle.window.DressLabCareRoom.setTab('hair');
+  assert.equal(cycle.care.selectMakeup('moon'), false);
+  assert.equal(cycle.care.clearMakeup(), false);
   cycle.window.DressLabCareRoom.setTab('facial');
   assert.equal(cycle.care.getState().phase, 'makeup', 'Tabs are not room exits');
   const makeupReload = setup({ storage });
-  assert.equal(makeupReload.care.getState().makeup, 'rose');
+  assert.deepEqual(plain(makeupReload.care.getState().makeup), { ...cherry, liner: custom });
   assert.equal(makeupReload.care.getState().phase, 'makeup');
   cycle.window.DressLabRooms.setRoom('dress');
   cycle.window.DressLabRooms.setRoom('care');
@@ -872,7 +901,8 @@ console.log('keyboard split, no auto-selection, appearance-safe reset, storage f
   assert.equal(removalReload.care.getState().overallProgress, 1, 'Initial care is never reset by removal');
   removalReload.care.reset();
   assert.equal(removalReload.care.getState().phase, 'makeup');
-  assert.equal(removalReload.care.selectMakeup('peach'), true);
+  assert.equal(removalReload.care.selectMakeup('apricot'), true);
+  const apricot = plain(removalReload.care.getState().makeup);
   assert.equal(removalReload.care.setCustomer('client-02'), true);
   assert.equal(removalReload.care.getState().phase, 'initial');
   assert.equal(removalReload.care.getState().overallProgress, 0);
@@ -884,7 +914,16 @@ console.log('keyboard split, no auto-selection, appearance-safe reset, storage f
   assert.ok(material(newCustomerReload.care.getState().products.cleanser) > 0);
   newCustomerReload.care.setCustomer('temporary-customer');
   assert.equal(newCustomerReload.care.getState().phase, 'makeup');
-  assert.equal(newCustomerReload.care.getState().makeup, 'peach');
+  assert.deepEqual(plain(newCustomerReload.care.getState().makeup), apricot);
+  assert.equal(newCustomerReload.care.undoMakeup(), false);
+  const legacySave = { ...fullSave, phase: 'removal', makeup: 'peach', makeupAlpha: [0.25, 1] };
+  const legacy = setup({ storage: new Map([[STORE, JSON.stringify(legacySave)]]) });
+  assert.deepEqual(plain(legacy.care.getState().makeup), { blush: { shape: 0, color: '#E6A17E', intensity: 75 } });
+  assert.equal(legacy.care.getState().removalProgress, .375);
+  const invalid = { ...legacySave, makeup: { lip: { ...custom, color: 'bad' } } };
+  const recovered = setup({ storage: new Map([[STORE, JSON.stringify(invalid)]]) });
+  assert.equal(recovered.care.getState().phase, 'makeup');
+  assert.equal(recovered.care.getState().makeup, null);
   assert.equal(newCustomerReload.care.getState().overallProgress, 1);
 }
 console.log('PASS: customer-scoped care, one-time completion, makeup, removal, and reload isolation.');

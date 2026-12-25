@@ -44,8 +44,8 @@ async function run() {
     localStorage: storage, matchMedia: window.matchMedia, CustomEvent, performance,
     setTimeout, clearTimeout, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
     fetch: async name => ({ ok: true, json: async () => JSON.parse(read(name)) }) });
-  for (const name of ["rig/rig", "rig/eye-shapes", "rig/eyes", "rig/expressions", "rig/speech", "rig/face", "rig/body-shape",
-    "clothes/wardrobe", "ui/facial-care", "ui/hair-care"]) {
+  for (const name of ["rig/rig", "rig/makeup", "rig/eye-shapes", "rig/eyes", "rig/expressions", "rig/speech", "rig/face", "rig/body-shape",
+    "clothes/wardrobe", "ui/makeup", "ui/facial-care", "ui/hair-care"]) {
     vm.runInContext(read(name + ".js").toString(), context, { filename: name });
   }
   const layers = await Promise.all(fs.readdirSync(file("base")).filter(name => /^\d+-.*\.png$/i.test(name))
@@ -309,6 +309,25 @@ async function run() {
     assert.ok(state().overallProgress > 0);
     facial.setCustomer("temporary-customer");
   }
+  // Finishing facial care must reveal the same dyed style and keep the two
+  // palettes independent when brushing becomes required again.
+  shape.setShape({ head: 100, neck: 100 });
+  rig.setFrame({ torso: 0 }, { x: 0, y: 0, scaleX: 1, scaleY: 1 });
+  window.DressLabCareRoom.currentTab = "facial";
+  emit("care-tab-change", { tab: "facial" });
+  facial.dirt.fill(0);
+  for (const id of Object.keys(facial.careWork)) facial.careWork[id] = 120;
+  assert.ok(facial.finishPhase());
+  assert.ok(facial.selectMakeup("cherry"));
+  rig.render();
+  assert.ok(css.get("--makeup-camera").includes("scale("));
+  assert.ok(dyed.equals(hairPixels()));
+  assert.equal(state().color, "#4567af");
+  window.DressLabCareRoom.currentTab = "hair";
+  emit("care-tab-change", { tab: "hair" });
+  assert.equal(state().phase, "brush");
+  assert.equal(facial.getState().makeup.liner.shape, 1);
+  assert.equal(facial.clearMakeup(), false);
   console.log("PASS: wash sprites, brushing on return, five styles, dye, accessories, keyboard, wardrobe and saved customers");
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });
