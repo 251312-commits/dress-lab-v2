@@ -195,6 +195,7 @@
         this.hair.draw(ctx);
         ctx.restore();
       }
+      if (this.wardrobe) this.wardrobe.draw(ctx, true);
       ctx.restore();
 
       // Full.PNG is never part of the character. It can only be shown in debug mode.

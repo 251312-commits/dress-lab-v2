@@ -45,7 +45,7 @@ async function run() {
     setTimeout, clearTimeout, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
     fetch: async name => ({ ok: true, json: async () => JSON.parse(read(name)) }) });
   for (const name of ["rig/rig", "rig/makeup", "rig/eye-shapes", "rig/eyes", "rig/expressions", "rig/speech", "rig/face", "rig/body-shape",
-    "clothes/wardrobe", "ui/makeup", "ui/facial-care", "ui/hair-care"]) {
+    "clothes/studio/catalog", "clothes/wardrobe", "ui/makeup", "ui/facial-care", "ui/hair-care"]) {
     vm.runInContext(read(name + ".js").toString(), context, { filename: name });
   }
   const layers = await Promise.all(fs.readdirSync(file("base")).filter(name => /^\d+-.*\.png$/i.test(name))
@@ -55,7 +55,12 @@ async function run() {
   const shape = window.dressLabBodyShape = new window.DressLabBodyShape(rig);
   const wardrobe = new window.DressLabWardrobe(rig);
   await wardrobe.loadCollection();
-  assert.ok(wardrobe.equipSet("cherry"));
+  function wear(...ids) {
+    wardrobe.unequipAll();
+    for (const id of ids) assert.ok(wardrobe.setEquipped(true, id), id);
+  }
+  assert.deepEqual(Object.keys(wardrobe.loadErrors), []);
+  wear("cherry-ruffles", "cherry-blouse");
   const eyes = new window.DressLabEyes(rig, canvas);
   eyes.bodyShape = shape;
   await eyes.load();
@@ -98,7 +103,7 @@ async function run() {
     for (const point of points.slice(1)) pointer("pointermove", ...point);
     pointer("pointerup", ...points.at(-1));
   };
-  assert.equal(hair.styles.length, 5);
+  assert.equal(hair.styles.length, 15);
   assert.equal(hair.selectStyle("buns"), false);
   assert.equal(hair.setColor("#abcdef"), false);
   assert.equal(state().overallProgress, 0);
@@ -181,41 +186,75 @@ async function run() {
     fs.writeFileSync(file("docs/eye-transforms.png"), strip.toBuffer("image/png"));
     await face.reset();
   }
-  const sheet = createCanvas(1500, 486), draw = sheet.getContext("2d");
+  const looks = {
+    "pixie": ["stripe-socks", "thunder-tee", "plaid", "combat", "beret"],
+    "twin-flip": ["varsity-socks", "lemon-polo", "tennis", "varsity", "court"],
+    "daisy": ["rib-socks", "meadow", "sunhat", "loafer"],
+    "drills": ["lace-socks", "lace-corset", "nocturne", "bonnet", "ballet"],
+    "pearl-bun": ["midnight-socks", "luna", "tiara", "victorian"],
+    "rose-long": ["stripe-socks", "harlequin", "combat"],
+    "curly": ["rib-socks", "daisy-blouse", "denim", "trench", "newsboy", "shearling", "round-glasses"],
+    "jelly": ["lace-socks", "crystal", "snow-fur", "slipper"],
+    "wolf": ["varsity-socks", "breeze-tee", "camel", "high-top", "cat-knit", "muffler"],
+    "bubble": ["lace-socks", "berry-gingham", "picnic", "heart-bow", "mary-jane"],
+    "bob": ["lace-socks", "cafe", "mary-jane", "beret"],
+    "waves": ["polka", "round-glasses", "loafer"],
+    "braids": ["daisy-blouse", "cornflower", "court"],
+    "buns": ["thunder-tee", "orbit", "high-top"],
+    "hime": ["lace-corset", "frost", "slipper"]
+  };
+  const mannequin = process.argv.includes("--looks") && createCanvas(1650, 1800);
+  const gallery = mannequin && mannequin.getContext("2d");
+  const sheet = createCanvas(1500, 1458), draw = sheet.getContext("2d");
   const renders = new Set();
   draw.fillStyle = "white";
   draw.fillRect(0, 0, sheet.width, sheet.height);
   for (const [i, style] of hair.styles.entries()) {
     assert.ok(hair.selectStyle(style.id));
     assert.equal(state().style, style.id);
-    const pair = face.eyeShapes[i+1].id;
+    const pair = face.eyeShapes[(i%5)+1].id;
     assert.ok(await face.selectEyeParts(pair, pair));
-    assert.ok(wardrobe.equipSet(["harbor","cherry","circuit","cherry","harbor"][i]));
+    wear(...looks[style.id]);
+    window.DressLabRooms.current = "dress";
     eyes.centerGaze();
     rig.render();
+    if (gallery && i >= 5) {
+      const col = (i-5)%5, row = Math.floor((i-5)/5);
+      gallery.fillStyle = ["#f9f1ea","#edf6ed","#efeffa","#fcecf2","#fff4e2"][col];
+      gallery.fillRect(col*330, row*900, 330, 900);
+      gallery.drawImage(canvas, 0, 300, 660, 1800, col*330, row*900, 330, 900);
+    }
+    window.DressLabRooms.current = "care";
+    rig.render();
     const pixels = rig.ctx.getImageData(296,545,60,50).data;
-    assert.ok(pixels[0] < 240);
+    assert.ok(pixels.some(n => n < 220));
     renders.add(Buffer.from(pixels).toString("base64"));
-    draw.fillStyle = ["#f9f1ea","#fef0f3","#efeffa","#fff4e2","#f6eff9"][i];
-    draw.fillRect(300*i + 4, 4, 292, 402);
-    draw.drawImage(canvas, 9, 351, 640, 880, 300*i + 4, 4, 292, 402);
+    draw.setTransform(1,0,0,1,0,Math.floor(i/5)*486);
+    draw.fillStyle = ["#f9f1ea","#fef0f3","#efeffa","#fff4e2","#f6eff9"][i%5];
+    draw.fillRect(300*(i%5) + 4, 4, 292, 402);
+    draw.drawImage(canvas, 9, 351, 640, 880, 300*(i%5) + 4, 4, 292, 402);
     draw.fillStyle = "#412f3a";
     draw.font = 'bold 28px "Noto Sans CJK KR", sans-serif';
     draw.textAlign = "center";
-    draw.fillText(style.label, 300*i + 150, 457);
+    draw.fillText(style.label, 300*(i%5) + 150, 457);
     const spot = (x, y) => Buffer.from(rig.ctx.getImageData(x, y, 5, 5).data);
-    const [sx, sy] = [[502,628], [181,517], [330,810], [330,800], [99,997]][i];
+    const [sx, sy] = [[502,628], [181,517], [330,810], [330,800], [99,997],
+      [328,849], [132,499], [323,445], [96,562], [329,409], [137,673], [328,849],
+      [328,849], [328,849], [129,828]][i];
     const ornament = spot(sx, sy), skin = spot(328, 849), original = hairPixels();
-    const [name, color] = hair.colors[[0,5,2,6,4][i]];
+    const [name, color] = hair.colors[[0,5,2,6,4][i%5]];
     assert.ok(hair.setColor(color));
     assert.ok(!original.equals(hairPixels()), "each style takes dye");
-    assert.ok(ornament.equals(spot(sx, sy)), "preserve pins, ribbons and face");
+    assert.ok(ornament.equals(spot(sx, sy)), style.id + " preserves ornaments and face");
     assert.ok(skin.equals(spot(328, 849)), "skin does not take dye");
-    sample(5+i, name + " · " + style.label);
+    if (i < 5) sample(5+i, name + " · " + style.label);
     assert.ok(hair.setColor(null));
     assert.ok(original.equals(hairPixels()), "restore the exact natural shade");
   }
-  assert.equal(renders.size, 5);
+  assert.equal(renders.size, hair.styles.length);
+  if (gallery) {
+    fs.writeFileSync(file("docs/layered-looks.webp"), mannequin.toBuffer("image/webp", 93));
+  }
   if (salon) {
     fs.mkdirSync(file("docs"), {recursive:true});
     fs.writeFileSync(file("docs/hair-salon.png"), salon.toBuffer("image/png"));
@@ -328,6 +367,6 @@ async function run() {
   assert.equal(state().phase, "brush");
   assert.equal(facial.getState().makeup.liner.shape, 1);
   assert.equal(facial.clearMakeup(), false);
-  console.log("PASS: wash sprites, brushing on return, five styles, dye, accessories, keyboard, wardrobe and saved customers");
+  console.log("PASS: wash sprites, brushing on return, 15 styles, dye, accessories, keyboard, wardrobe and saved customers");
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

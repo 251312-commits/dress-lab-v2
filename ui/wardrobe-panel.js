@@ -1,6 +1,5 @@
-/* Clothes are equipped in the Clothes tab. The lower slots show only the
- * current outfit and select a dye target without changing what the doll wears.
- */
+/* The catalogue toggles individual items. In the Clothes tab, tapping an
+ * equipped thumbnail also raises it. Dye selection never changes the stack. */
 (() => {
   "use strict";
   const scene = document.getElementById("ui-scene");
@@ -9,167 +8,157 @@
   const status = document.getElementById("ui-selection-status");
   if (!panel || !slots) return;
 
-  const { catalog: garments, sets } = window.DressLabWardrobe;
-  const slotNames = { upper: "상의", accessory: "장식", belt: "벨트", lower: "하의", shoes: "신발", extra: "기타" };
-  let selectedId = null;
+  const garments = window.DressLabWardrobe.catalog;
+  const categories = { all: "전체", upper: "상의", lower: "하의", dress: "드레스",
+    outer: "외투", socks: "양말", shoes: "신발", hat: "모자", accessory: "액세서리" };
+  const grouped = Object.keys(categories).flatMap(slot => garments.filter(item => item.slot === slot));
+  const byId = new Map(garments.map(item => [item.id, item]));
   const thumbnails = new WeakMap();
-
-  function itemCard(id, slot) {
-    return [
-      '<button type="button" class="ui-wardrobe-card" data-wardrobe-item="', id,
-        '" aria-label="', slotNames[slot], ' 불러오는 중" aria-pressed="false" disabled>',
-        '<canvas class="ui-wardrobe-card__art" width="300" height="360" aria-hidden="true" hidden></canvas>',
-        '<span class="ui-wardrobe-card__check" aria-hidden="true">',
-          '<svg viewBox="0 0 24 24"><path d="M4 12 L10 18 L20 5"/></svg></span>',
-        '<small class="ui-wardrobe-card__state">불러오는 중</small>',
-      '</button>'
-    ].join("");
-  }
-
-  panel.innerHTML = [
-    '<div class="ui-wardrobe-heading"><h2>옷</h2>',
-      '<button type="button" id="ui-wardrobe-clear" aria-label="현재 착용한 옷 모두 벗기" disabled>모두 벗기</button></div>',
-    '<div class="ui-wardrobe-catalog" role="group" aria-label="입거나 벗을 옷 선택">',
-      '<span>상의</span><span>하의</span><span>한 벌</span>',
-      sets.map(set => [
-        itemCard(set.upper, "upper"), itemCard(set.lower, "lower"),
-        '<button type="button" class="ui-wardrobe-set" data-outfit-set="', set.id,
-          '" aria-label="', set.name, ' 세트 입기" aria-pressed="false" disabled>',
-          '<svg aria-hidden="true" viewBox="0 0 48 36"><path d="M18 9a6 6 0 1 1 8 5q-2 1-2 4L4 29q-3 3 1 3h38q4 0 1-3L24 18"/></svg>',
-          '<span>', set.name, '</span></button>'
-      ].join("")).join(""),
-    '</div>'
-  ].join("");
-
-  const setButtons = [...panel.querySelectorAll("[data-outfit-set]")];
-  const cards = new Map(garments.map(item =>
-    [item.id, panel.querySelector('[data-wardrobe-item="' + item.id + '"]')]));
-  const slotButtons = [...slots.querySelectorAll("[data-outfit-slot]")];
-  const clearButton = panel.querySelector("#ui-wardrobe-clear");
   const announce = text => { if (status) status.textContent = text; };
   const stateFor = id => window.dressLabWardrobe?.getItemState(id);
-  const isEquipped = id => {
-    const state = id && stateFor(id);
-    return Boolean(state?.ready && state.equipped);
-  };
+  let selectedId = null;
 
-  function clearThumbnail(canvas) {
-    if (!canvas.hidden) canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
-    canvas.hidden = true;
-    thumbnails.delete(canvas);
-  }
+  panel.innerHTML = `
+    <div class="ui-wardrobe-heading"><h2>옷장</h2>
+      <button type="button" id="ui-wardrobe-clear" aria-label="현재 착용한 옷 모두 벗기" disabled>모두 벗기</button>
+    </div>
+    <div class="ui-wardrobe-filters" role="group" aria-label="의상 부위">
+      ${Object.entries(categories).map(([key, label]) =>
+        `<button type="button" data-category="${key}" aria-pressed="${key === "all"}">${label}</button>`
+      ).join("")}
+    </div>
+    <div class="ui-wardrobe-catalog" role="group" aria-label="입거나 벗을 옷 선택">
+      ${grouped.map(({ id }) => `
+        <button type="button" class="ui-wardrobe-card" data-wardrobe-item="${id}" aria-pressed="false" disabled>
+          <canvas class="ui-wardrobe-card__art" width="180" height="200" aria-hidden="true" hidden></canvas>
+          <span class="ui-wardrobe-card__check" aria-hidden="true">✓</span>
+          <small class="ui-wardrobe-card__state">불러오는 중</small>
+        </button>`).join("")}
+    </div>`;
+  const cards = new Map([...panel.querySelectorAll("[data-wardrobe-item]")].map(b => [b.dataset.wardrobeItem, b]));
+  const catalog = panel.querySelector(".ui-wardrobe-catalog");
+  const clearButton = panel.querySelector("#ui-wardrobe-clear");
+  const count = scene.querySelector(".ui-outfit-count");
+  const hint = scene.querySelector(".ui-outfit-hint");
 
-  function paintThumbnail(canvas, state) {
-    const key = state.id + ":" + state.color;
-    if (thumbnails.get(canvas) === key) return;
-    if (window.dressLabWardrobe.renderPreview(canvas, state.id, state.color)) {
+  function thumbnail(canvas, state) {
+    const key = state && state.id + ":" + state.color;
+    if (key && thumbnails.get(canvas) === key) return;
+    if (state?.ready && window.dressLabWardrobe.renderPreview(canvas, state.id, state.color)) {
       canvas.hidden = false;
       thumbnails.set(canvas, key);
-    } else clearThumbnail(canvas);
-  }
-
-  function markSelection() {
-    for (const button of slotButtons) {
-      button.setAttribute("aria-pressed", String(Boolean(selectedId) && button.dataset.equippedItem === selectedId));
+    } else {
+      if (!canvas.hidden) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+      canvas.hidden = true;
+      thumbnails.delete(canvas);
     }
   }
 
-  function publishSelection(previous) {
-    markSelection();
-    if (selectedId !== previous) {
-      window.dispatchEvent(new CustomEvent("dresslab:outfit-selection-change", {
-        detail: { id: selectedId }
-      }));
-    }
+  function updateCard(id) {
+    const state = stateFor(id);
+    const card = cards.get(id);
+    const message = state?.error ? "로드 실패" : state?.ready ? "" : "불러오는 중";
+    const label = state?.ready ? state.name : categories[byId.get(id).slot];
+    card.disabled = !state?.ready;
+    card.title = label;
+    card.setAttribute("aria-pressed", String(Boolean(state?.equipped)));
+    card.setAttribute("aria-label", label + " " + (message || (state.equipped ? "벗기" : "입기")));
+    card.querySelector("small").textContent = message;
+    thumbnail(card.querySelector("canvas"), state);
   }
 
   function select(id) {
-    if (!garments.some(item => item.id === id) || !isEquipped(id)) return false;
+    if (id && !stateFor(id)?.equipped) return false;
     const previous = selectedId;
     selectedId = id;
-    publishSelection(previous);
+    for (const button of slots.children) {
+      button.setAttribute("aria-pressed", String(Boolean(id) && button.dataset.equippedItem === id));
+    }
+    if (id !== previous) {
+      window.dispatchEvent(new CustomEvent("dresslab:outfit-selection-change", { detail: { id } }));
+    }
     return true;
   }
 
-  function sync() {
-    const previous = selectedId;
-    if (!isEquipped(selectedId)) selectedId = garments.find(item => isEquipped(item.id))?.id || null;
-    let equippedCount = 0;
-    for (const item of garments) {
-      const state = stateFor(item.id);
-      const card = cards.get(item.id);
-      const canvas = card.querySelector(".ui-wardrobe-card__art");
-      const ready = Boolean(state?.ready);
-      card.disabled = !ready;
-      card.setAttribute("aria-pressed", String(Boolean(state?.equipped && ready)));
-      card.setAttribute("aria-label", (state?.ready ? state.name : slotNames[item.slot]) + (state?.error ? " 로드 실패" : !ready
-        ? " 불러오는 중" : state.equipped ? " 벗기" : " 입기"));
-      card.querySelector(".ui-wardrobe-card__state").textContent = state?.error ? "로드 실패" : !ready ? "불러오는 중" : "";
-      if (ready) paintThumbnail(canvas, state);
-      else clearThumbnail(canvas);
-      if (ready && state.equipped) equippedCount++;
+  function syncSlots() {
+    const ids = window.dressLabWardrobe?.equippedIds.reverse() || [];
+    clearButton.disabled = !ids.length;
+    count.textContent = ids.length + "개" + (ids.length > 6 ? " ↕" : "");
+    const clothes = scene.dataset.dressTab === "clothes";
+    hint.textContent = clothes ? "누르면 맨 위로" : "누르면 염색 선택";
+    const length = Math.max(6, ids.length);
+    while (slots.childElementCount > length) slots.lastElementChild.remove();
+    while (slots.childElementCount < length) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ui-outfit-item";
+      button.innerHTML = '<canvas class="ui-outfit-item__art" width="144" height="168" aria-hidden="true" hidden></canvas>';
+      slots.appendChild(button);
     }
-    for (const button of slotButtons) {
-      const slot = button.dataset.outfitSlot;
-      const item = garments.find(garment => garment.slot === slot && isEquipped(garment.id));
-      const canvas = button.querySelector(".ui-outfit-item__art");
-      button.disabled = !item;
-      if (item) {
-        const state = stateFor(item.id);
-        button.dataset.equippedItem = item.id;
-        button.setAttribute("aria-label", state.name + " · 염색할 옷 선택");
-        paintThumbnail(canvas, state);
+    Array.from(slots.children).forEach((button, index) => {
+      const id = ids[index], state = id && stateFor(id);
+      button.disabled = !id;
+      if (id) {
+        button.dataset.outfitSlot = byId.get(id).slot;
+        button.dataset.equippedItem = id;
+        button.setAttribute("aria-label", state.name + (clothes ? " · 맨 위로 올리기" : " · 염색할 옷 선택"));
       } else {
+        delete button.dataset.outfitSlot;
         delete button.dataset.equippedItem;
-        button.setAttribute("aria-label", (slotNames[slot] || "의상") + " 비어 있음");
-        clearThumbnail(canvas);
+        button.setAttribute("aria-label", "비어 있음");
       }
-    }
-    for (const button of setButtons) {
-      const set = sets.find(set => set.id === button.dataset.outfitSet);
-      const upper = stateFor(set.upper), lower = stateFor(set.lower);
-      button.disabled = !upper?.ready || !lower?.ready;
-      button.setAttribute("aria-pressed", String(Boolean(upper?.equipped && lower?.equipped)));
-    }
-    clearButton.disabled = equippedCount === 0;
-    publishSelection(previous);
+      thumbnail(button.querySelector("canvas"), state);
+    });
+    select(ids.includes(selectedId) ? selectedId : ids[0] || null);
+  }
+
+  function sync() {
+    for (const id of cards.keys()) updateCard(id);
+    syncSlots();
   }
 
   panel.addEventListener("click", event => {
     if (scene.dataset.room !== "dress" || scene.dataset.dressTab !== "clothes") return;
-    const setButton = event.target.closest("[data-outfit-set]");
-    if (setButton) {
-      const set = sets.find(set => set.id === setButton.dataset.outfitSet);
-      if (!set || !window.dressLabWardrobe?.equipSet(set.id)) return;
-      select(set.upper);
-      announce(set.name + " 세트 착용");
+    const filter = event.target.closest("[data-category]");
+    if (filter) {
+      const slot = filter.dataset.category;
+      for (const b of panel.querySelectorAll("[data-category]")) b.setAttribute("aria-pressed", String(b === filter));
+      for (const [id, b] of cards) b.hidden = slot !== "all" && byId.get(id).slot !== slot;
+      catalog.scrollTop = 0;
       return;
     }
     const card = event.target.closest("[data-wardrobe-item]");
     if (card) {
-      const id = card.dataset.wardrobeItem;
-      const state = stateFor(id);
-      if (!state?.ready) return;
-      const next = !state.equipped;
-      if (!window.dressLabWardrobe.setEquipped(next, id)) return;
-      if (next) select(id);
-      sync();
-      announce(state.name + (next ? " 착용" : " 벗기"));
+      const id = card.dataset.wardrobeItem, state = stateFor(id);
+      if (!state?.ready || !window.dressLabWardrobe.setEquipped(!state.equipped, id)) return;
+      if (!state.equipped) {
+        select(id);
+        slots.scrollTop = 0;
+      }
+      announce(state.name + (state.equipped ? " 벗기" : " 착용"));
     } else if (event.target.closest("#ui-wardrobe-clear")) {
       window.dressLabWardrobe?.unequipAll();
-      sync();
-      announce("상의와 하의 착용 해제");
+      announce("전체 착용 해제");
     }
   });
   slots.addEventListener("click", event => {
     if (scene.dataset.room !== "dress") return;
-    const button = event.target.closest("[data-outfit-slot]");
-    if (!button || button.disabled || !select(button.dataset.equippedItem)) return;
-    announce(stateFor(selectedId).name + " 염색 선택");
+    const id = event.target.closest("[data-equipped-item]")?.dataset.equippedItem;
+    if (!id || !select(id)) return;
+    const raise = scene.dataset.dressTab === "clothes";
+    if (raise) {
+      window.dressLabWardrobe.setEquipped(true, id);
+      slots.scrollTop = 0;
+    }
+    announce(stateFor(id).name + (raise ? " 맨 위로" : " 염색 선택"));
   });
-  window.addEventListener("dresslab:wardrobe-ready", sync);
-  window.addEventListener("dresslab:wardrobe-change", sync);
-  window.addEventListener("dresslab:wardrobe-error", sync);
+  for (const type of ["wardrobe-ready", "wardrobe-change", "wardrobe-error"]) {
+    window.addEventListener("dresslab:" + type, ({ detail }) => {
+      if (cards.has(detail?.id)) updateCard(detail.id);
+      if (detail?.equipped || type === "wardrobe-change") syncSlots();
+    });
+  }
+  window.addEventListener("dresslab:dress-tab-change", syncSlots);
   window.DressLabOutfits = { get selectedId() { return selectedId; }, select, sync };
   sync();
 })();

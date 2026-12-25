@@ -473,17 +473,17 @@
 .ui-hair-cursor[data-tool="rinse"] { transform: translate(-12%, -50%) rotate(14deg); }
 .ui-hair-cursor[data-tool="dryer"] { transform: translate(-5%, -30%) rotate(-12deg); }
 
-/* All five silhouettes fit in one row. The active style has a check and a tint. */
+/* Five silhouettes per page, with room for the navigation arrows. The active style has a check and a tint. */
 .ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-shelf {
   background: #fff;
   border-top: var(--outline);
 }
 .ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-shelf__line { display: none; }
 .ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tools {
-  left: 14px;
-  right: 14px;
+  left: 88px;
+  right: 88px;
   top: 0;
-  height: 320px;
+  height: 310px;
   scroll-snap-type: none;
 }
 .ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool-slot {
@@ -492,16 +492,16 @@
   padding-top: 18px;
 }
 .ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool {
-  width: 222px;
-  height: 282px;
+  width: 198px;
+  height: 279px;
   padding: 16px 0;
   gap: 14px;
   border-radius: 26px !important;
-  font-size: 34px !important;
+  font-size: 31px !important;
 }
 .ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool__art,
 .ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool__art img {
-  width: 194px;
+  width: 183px;
   height: 198px;
   flex-basis: 198px;
 }
@@ -539,7 +539,7 @@
 }
 .ui-hair-cursor[data-tool="brush"] { transform: translate(-34%, -31%) rotate(-8deg); }
 
-/* Swap the hint for color controls, leaving the portrait and all five styles visible. */
+/* Swap the hint for color controls, leaving the portrait and the style row visible. */
 .ui-hair-colors:not([hidden]) {
   position: absolute;
   top: 308px;

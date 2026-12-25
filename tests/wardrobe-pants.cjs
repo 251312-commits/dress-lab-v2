@@ -124,8 +124,8 @@ async function lifecycle() {
   wardrobe.setEquipped(true, PANTS);
   let ctx = drawRecorder();
   wardrobe.draw(ctx);
-  assert.deepEqual(ctx.drawn, [...wardrobe.pants.parts, ...wardrobe.parts].map(part => part.image),
-    'Trousers must be drawn before the shirt overlapping the waistband');
+  assert.deepEqual(ctx.drawn, [...wardrobe.parts, ...wardrobe.pants.parts].map(part => part.image),
+    'Last equipped item must be drawn above the shirt');
   wardrobe.unequipAll();
   assert.equal(wardrobe.getItemState(TEE).equipped, false);
   assert.equal(wardrobe.getItemState(PANTS).equipped, false);

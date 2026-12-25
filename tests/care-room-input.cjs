@@ -87,7 +87,7 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
       }
     }
     get clientWidth() { return 1030; }
-    get scrollWidth() { return this.children.length * 1030 / 3; }
+    get scrollWidth() { return this.children.length * 1030 / (this.perPage || 3); }
     get scrollLeft() { return Math.max(0, Math.min(this.scrollWidth - this.clientWidth, this._scrollLeft)); }
     set scrollLeft(value) { this._scrollLeft = Math.max(0, Math.min(this.scrollWidth - this.clientWidth, value)); }
     scrollTo(options) { this.scrollLeft = options.left; scrollCalls.push(options); this.dispatchEvent(new Event('scroll', { bubbles: false })); }
@@ -445,3 +445,23 @@ console.log('Care-room input tests passed: gesture axes/cancellation, keyboard, 
   assert.equal(app.api.selectedTool, null);
 }
 console.log('PASS: facial UI transitions and makeup selection.');
+
+{
+  const app = fixture();
+  const styles = app.window.DressLabHairCare.styles;
+  for (let i = 1; i < 15; i++) styles.push({ id: "style" + i, label: "헤어 " + i });
+  app.viewport.perPage = 5;
+  app.api.setTab('hair');
+  const next = app.nodes['[data-shelf-direction="1"]'];
+  const previous = app.nodes['[data-shelf-direction="-1"]'];
+  assert.equal(app.nodes['.ui-care-shelf-pages'].dots.length, 3);
+  assert.ok(previous.disabled && !next.disabled);
+  app.fire(next, 'click', {});
+  assert.equal(app.viewport.scrollLeft, 1030);
+  app.fire(next, 'click', {});
+  assert.equal(app.viewport.scrollLeft, 2060);
+  assert.ok(next.disabled);
+  app.fire(previous, 'click', {});
+  assert.equal(app.viewport.scrollLeft, 1030);
+}
+console.log('PASS: 15 hairstyles, five per page, forward and back controls.');

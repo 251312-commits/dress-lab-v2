@@ -94,7 +94,7 @@ async function run() {
     const item = JSON.parse(fs.readFileSync(path.join(dir, 'item.json'), 'utf8'));
     const parts = await Promise.all(item.parts.map(async part => ({ ...part,
       image: await loadImage(fs.readFileSync(path.join(dir, part.src))) })));
-    Object.assign(wardrobe.garmentFor(id), { ready: true, equipped: true, item, parts });
+    wardrobe.register(id, { status: "fulfilled", value: { item, parts } }, true);
   }
   rig.render();
   const mutationEvents = [];

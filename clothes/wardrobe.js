@@ -3,19 +3,23 @@
   "use strict";
   const TEE_ID = "basic-white-tee";
   const PANTS_ID = "basic-charcoal-pants";
-  const VERSION = "outfit-sets-v1";
-  // The renderer and clothes panel share the same order and slot definitions.
-  const sets = [
-    { id: "basic", name: "기본", upper: TEE_ID, lower: PANTS_ID },
-    { id: "cherry", name: "체리", upper: "cherry-blouse", lower: "cherry-ruffles", skirt: true },
-    { id: "harbor", name: "마린", upper: "harbor-sailor", lower: "harbor-pleats", skirt: true },
-    { id: "circuit", name: "트랙", upper: "circuit-track", lower: "circuit-cargo" }
+  const VERSION = "layers-v1";
+  const top = id => ({ id, slot: "upper", joints: ["shoulderL", "shoulderR", "torso"] });
+  const pants = id => ({ id, slot: "lower", joints: ["kneeL", "kneeR", "hipL", "hipR", null] });
+  const skirt = id => ({ id, slot: "lower", joints: [null, null] });
+  const catalog = [
+    top(TEE_ID), pants(PANTS_ID),
+    top("cherry-blouse"), top("harbor-sailor"), top("circuit-track"),
+    skirt("cherry-ruffles"), skirt("harbor-pleats"), pants("circuit-cargo"),
+    ...(window.DressLabStudio || [])
   ];
-  const catalog = sets.flatMap(set => [
-    { id: set.upper, slot: "upper", joints: ["shoulderL", "shoulderR", "torso"] },
-    { id: set.lower, slot: "lower", joints: set.skirt ? [null, null] :
-      ["kneeL", "kneeR", "hipL", "hipR", null] }
-  ]);
+  const attachments = {
+    L: { joint: "shoulderL" }, R: { joint: "shoulderR" }, body: { joint: "torso" },
+    head: { joint: "torso", fit: "head" },
+    skirt: { joint: null, fit: "pelvis", bodyPart: "09-Hips.PNG" },
+    legL: { joint: "kneeL", fit: "lower", side: "L", bodyPart: "12-LowerLeg(L).PNG" },
+    legR: { joint: "kneeR", fit: "lower", side: "R", bodyPart: "13-LowerLeg(R).PNG" }
+  };
   const emptyGarment = () => ({ ready: false, equipped: false, item: null, parts: [],
     fitKey: null, fittedParts: [], color: "#FFFFFF" });
   const TORSO_FILES = new Set([
@@ -43,16 +47,43 @@
       this.garments = new Map(catalog.map(({ id }) => [id,
         id === TEE_ID ? this : id === PANTS_ID ? this.pants : emptyGarment()]));
       this.loadErrors = {};
+      this.layers = [];
+      this.sheets = new Map();
       // Keys are source/fitted image identities. Old fitted canvases can be
       // collected, and a moving wheel never retains an unbounded color list.
       this.dyeImages = new WeakMap();
       rig.wardrobe = this;
     }
 
-    static get sets() { return sets; }
     static get catalog() { return catalog; }
+    get equippedIds() { return this.layers.slice(); }
 
-    async loadGarment({ id, slot, joints }) {
+    // Decode each category once, then use the normal fit and dye pipeline.
+    async loadSprites({ slot, item, sprites }) {
+      if (!this.sheets.has(slot)) {
+        this.sheets.set(slot, new Promise((resolve, reject) => {
+          const sheet = new Image();
+          sheet.onload = () => resolve(sheet);
+          sheet.onerror = () => reject(new Error("의상 이미지 로드 실패: " + slot));
+          sheet.src = "./clothes/studio/" + slot + ".webp?v=" + VERSION;
+        }));
+      }
+      const sheet = await this.sheets.get(slot);
+      const parts = sprites.map(([id, x, y, sx, sy, w, h]) => {
+        if (!attachments[id] || sx < 0 || sy < 0 || w <= 0 || h <= 0 ||
+            sx + w > sheet.width || sy + h > sheet.height) throw new Error("Invalid sprite: " + item.id);
+        const image = document.createElement("canvas");
+        image.width = w;
+        image.height = h;
+        image.getContext("2d").drawImage(sheet, sx, sy, w, h, 0, 0, w, h);
+        return { id, x, y, image, ...attachments[id] };
+      });
+      return { item, parts };
+    }
+
+    async loadGarment(def) {
+      if (def.sprites) return this.loadSprites(def);
+      const { id, slot, joints } = def;
       const base = "./clothes/" + id + "/";
       const response = await fetch(base + "item.json?v=" + VERSION);
       if (!response.ok) throw new Error("의상 데이터 로드 실패: HTTP " + response.status);
@@ -94,8 +125,11 @@
 
     async loadCollection() {
       const extras = catalog.slice(2);
-      const results = await Promise.allSettled(extras.map(def => this.loadGarment(def)));
-      results.forEach((result, index) => this.register(extras[index].id, result, false));
+      await Promise.all(extras.map(def => this.loadGarment(def).then(
+        value => this.register(def.id, { status: "fulfilled", value }, false),
+        reason => this.register(def.id, { status: "rejected", reason }, false)
+      )));
+      this.sheets.clear();
     }
 
     register(id, result, equipped) {
@@ -108,6 +142,11 @@
         return;
       }
       Object.assign(garment, result.value, { fitKey: null, ready: true, equipped });
+      if (equipped && !this.layers.includes(id)) {
+        // Only the starting outfit has a prescribed order.
+        if (id === PANTS_ID) this.layers.unshift(id);
+        else this.layers.push(id);
+      }
       garment.color = this.defaultColor(id);
       delete this.loadErrors[id];
       window.dispatchEvent(new CustomEvent("dresslab:wardrobe-ready", {
@@ -256,39 +295,29 @@
       }
     }
 
-    // Validate a complete look before replacing either slot. Observers see
-    // only the final outfit, even when both old pieces are being removed.
-    changeEquipment(ids, equipped) {
-      if (ids.some(id => !this.garmentFor(id)?.ready)) return false;
-      const slots = new Set(catalog.filter(item => ids.includes(item.id)).map(item => item.slot));
-      const changes = [];
-      for (const { id, slot } of catalog) {
-        if (!slots.has(slot) || (!equipped && !ids.includes(id))) continue;
-        const garment = this.garmentFor(id);
-        const next = equipped && ids.includes(id);
-        if (garment.equipped === next) continue;
-        garment.equipped = next;
-        changes.push({ id, equipped: next });
-      }
-      if (changes.length) this.rig.render();
-      for (const detail of changes) {
-        window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail }));
-      }
+    // Slots are filters, not exclusive equipment positions. The final ID
+    // is always the frontmost garment. Selecting it again never duplicates it.
+    setEquipped(value, id = TEE_ID) {
+      const garment = this.garmentFor(id);
+      if (!garment?.ready) return false;
+      const equipped = Boolean(value);
+      if (garment.equipped === equipped && (!equipped || this.layers.at(-1) === id)) return true;
+      this.layers = this.layers.filter(current => current !== id);
+      if (equipped) this.layers.push(id);
+      garment.equipped = equipped;
+      this.rig.render();
+      window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail: { id, equipped } }));
       return true;
     }
 
-    setEquipped(value, id = TEE_ID) {
-      return this.changeEquipment([id], Boolean(value));
-    }
-
-    equipSet(setId) {
-      const set = sets.find(set => set.id === setId);
-      return Boolean(set && this.changeEquipment([set.upper, set.lower], true));
-    }
-
     unequipAll() {
-      const ids = catalog.filter(({ id }) => this.garmentFor(id).equipped).map(item => item.id);
-      this.changeEquipment(ids, false);
+      const removed = this.layers.splice(0);
+      if (!removed.length) return;
+      for (const id of removed) this.garmentFor(id).equipped = false;
+      this.rig.render();
+      for (const id of removed) {
+        window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail: { id, equipped: false } }));
+      }
     }
 
     // Same ancestor rotations as the body, including torso idle/gesture rotation.
@@ -404,7 +433,8 @@
           typeof shape.transformUpperArm !== "function" ||
           typeof shape.warpRatioLayer !== "function") return garment.parts;
       const state = shape.getState();
-      const key = SHAPE_KEYS.map(key => state[key]).join(",");
+      const keys = garment.item?.group === "dress" ? [...SHAPE_KEYS, "thighs"] : SHAPE_KEYS;
+      const key = keys.map(key => state[key]).join(",");
       if (garment.fitShape === shape && garment.fitKey === key) return garment.fittedParts;
       if (this.contourShape !== shape) {
         this.contourShape = shape;
@@ -412,7 +442,7 @@
       }
       garment.fitShape = shape;
       // A reset must reproduce the source art exactly, without resampling.
-      if (SHAPE_KEYS.every(key => state[key] === 100)) {
+      if (keys.every(key => state[key] === 100)) {
         garment.fittedParts = garment.parts;
         garment.fitKey = key;
         return garment.fittedParts;
@@ -425,6 +455,7 @@
       const currentContour = torsoChanged ? this.torsoContour(this.rig.layers) : null;
       garment.fittedParts = garment.parts.map(part => {
         let fitted = part;
+        if (part.fit === "pelvis") return this.fitLowerPart(part, shape, garment.parts);
         if (part.joint === "torso") {
           if (torsoChanged) fitted = this.fitTorso(part, shape, currentContour);
         } else {
@@ -514,6 +545,11 @@
       };
     }
 
+    fitLowerPart(part, shape, parts) {
+      const map = this.pantsMapping(part, shape, parts);
+      return shape.inverseSprite(part, shape.mappedSpriteBounds(part, map.forward), map.inverse);
+    }
+
     fitPantsParts(garment = this.pants) {
       const shape = window.dressLabBodyShape;
       if (!shape?.sources || typeof shape.inverseSprite !== "function") return garment.parts;
@@ -523,25 +559,24 @@
       garment.fitShape = shape;
       garment.fittedParts = PANTS_SHAPE_KEYS.every(key => state[key] === 100)
         ? garment.parts
-        : garment.parts.map(part => {
-          const map = this.pantsMapping(part, shape, garment.parts);
-          return shape.inverseSprite(part, shape.mappedSpriteBounds(part, map.forward), map.inverse);
-        });
+        : garment.parts.map(part => this.fitLowerPart(part, shape, garment.parts));
       garment.fitKey = key;
       return garment.fittedParts;
     }
 
     fittedGarment(id) {
       const garment = this.garmentFor(id);
-      return garment === this.pants || garment.item?.group === "lower"
+      if (garment.parts[0]?.fit === "head") return garment.parts;
+      return garment === this.pants || ["lower", "socks", "shoes"].includes(garment.item?.group)
         ? this.fitPantsParts(garment) : this.fitParts(garment);
     }
 
-    draw(ctx) {
-      // Waistbands stay underneath the shirt hem.
-      for (const slot of ["lower", "upper"]) {
-        const item = catalog.find(entry => entry.slot === slot && this.garmentFor(entry.id).equipped);
-        if (item) this.drawParts(ctx, this.fittedGarment(item.id), item.id);
+    draw(ctx, head = false) {
+      // Headwear is drawn over the hair, in the same relative layer order.
+      if (head && (this.rig.facialCare?.active || window.DressLabRooms?.current === "care")) return;
+      for (const id of this.layers) {
+        if ((this.garmentFor(id).parts[0]?.fit === "head") !== head) continue;
+        this.drawParts(ctx, this.fittedGarment(id), id);
       }
     }
 
@@ -550,6 +585,14 @@
       for (const part of parts) {
         ctx.save();
         this.rotateWith(ctx, part.joint);
+        if (part.fit === "head") {
+          const shape = window.dressLabBodyShape;
+          const { x, jawY } = shape?.headNeckAnchors || { x: 329, jawY: 926 };
+          const scale = (shape?.head || 100) / 100;
+          ctx.translate(x, jawY + (shape?.neckOffsetY() || 0));
+          ctx.scale(scale, scale);
+          ctx.translate(-x, -jawY);
+        }
         ctx.drawImage(this.coloredImage(part.image, garment.color, this.defaultColor(id)), part.x, part.y);
         ctx.restore();
       }
