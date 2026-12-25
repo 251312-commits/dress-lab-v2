@@ -466,7 +466,7 @@
 #artboard[data-room="care"][data-care-tab="hair"] #character {
   transform: var(--hair-camera, translate(0, -7%) scale(1.83));
 }
-.ui-care-room[data-care-tab="hair"][data-hair-phase="care"] .ui-care-tabs { top: 106px; }
+.ui-care-room[data-care-tab="hair"]:not([data-hair-phase="style"]) .ui-care-tabs { top: 106px; }
 .ui-hair-hint {
   position: absolute;
   top: 360px;
@@ -478,8 +478,8 @@
   color: #604c46;
   letter-spacing: -.035em;
 }
-.ui-care-room[data-care-tab="hair"][data-hair-phase="care"] .ui-care-tools,
-.ui-care-room[data-care-tab="hair"][data-hair-phase="care"] .ui-care-tool {
+.ui-care-room[data-care-tab="hair"]:not([data-hair-phase="style"]) .ui-care-tools,
+.ui-care-room[data-care-tab="hair"]:not([data-hair-phase="style"]) .ui-care-tool {
   touch-action: none;
 }
 .ui-care-room[data-care-tab="hair"] .ui-care-tool:disabled {
@@ -554,4 +554,70 @@
 #artboard:not([data-room="care"]) .ui-dialog__text {
   height: 230px;
   padding: 12px 38px;
+}
+
+.ui-care-room[data-care-tab="hair"][data-hair-phase="brush"] .ui-care-tools {
+  justify-content: center;
+}
+.ui-hair-cursor[data-tool="brush"] { transform: translate(-34%, -31%) rotate(-8deg); }
+
+/* Swap the hint for color controls, leaving the portrait and all five styles visible. */
+.ui-hair-colors:not([hidden]) {
+  position: absolute;
+  top: 308px;
+  left: 42px;
+  right: 42px;
+  height: 122px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: auto;
+}
+.ui-hair-colors button[data-hair-color],
+.ui-hair-custom {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100px;
+  height: 100px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid rgb(52 37 50 / 15%);
+  background: var(--hair-color, #fff);
+  color: #493d44;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -.06em;
+}
+.ui-hair-colors button[aria-pressed="true"],
+.ui-hair-custom[data-selected="true"] {
+  box-shadow: 0 0 0 7px white, 0 0 0 13px #427d68;
+}
+.ui-hair-colors button[aria-pressed="true"]:not([data-hair-color=""])::after {
+  content: "✓";
+  font: bold 52px/1 sans-serif;
+  color: white;
+  text-shadow: 0 2px 7px #492c41;
+}
+.ui-hair-custom {
+  background: conic-gradient(#ef8d9a, #ffd17e, #99dea6, #6ecadf, #aa91e8, #ef8d9a);
+}
+.ui-hair-custom::before {
+  content: "";
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--mixed);
+}
+.ui-hair-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ui-hair-custom:focus-within {
+  outline: 6px solid #8d7970;
+  outline-offset: 14px;
 }

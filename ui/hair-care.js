@@ -8,10 +8,17 @@
   const tools = [
     ["shampoo", "샴푸", "머리카락을 문질러 거품을 내 줘"],
     ["rinse", "헹구기", "거품을 따라 움직여서 헹궈 줘"],
-    ["dryer", "드라이어", "물방울이 남은 곳을 말려 줘"]
+    ["dryer", "드라이어", "젖은 머리카락을 골고루 말려 줘"]
   ].map(([id, label, hint]) => ({ id, label, hint, image: asset(id) }));
+  const brushTool = { id: "brush", label: "헤어 브러시", image: asset("brush") };
+  const colors = [
+    ["흑단", "#353044"], ["코코아", "#815044"], ["샴페인", "#edcb93"],
+    ["코랄", "#df7858"], ["로즈", "#ef98ad"], ["라벤더", "#ac93da"], ["민트", "#62bcb3"]
+  ];
   // Each transparent overlay is centered on x=329. Offsets include hair volume.
   const starter = { id: "bedhead", y: 389, image: asset("bedhead") };
+  const lather = { id: "foam", y: 379, image: asset("foam") };
+  const soaked = { id: "wet", y: 430, image: asset("wet") };
   const styles = [
     ["bob", "별핀 단발", 439], ["buns", "트윈 번", 405],
     ["hime", "히메컷", 438], ["waves", "허니 웨이브", 427],
@@ -36,20 +43,31 @@
   cursor.draggable = false;
   board.appendChild(cursor);
 
-  let rig, shape, inverse, mask, wetHair, stroke, frame;
+  let rig, shape, inverse, stroke, frame;
   let shineUntil = 0;
-  let step, coverage, style, customerId, error = false;
-  const styling = () => step === tools.length;
+  let step, coverage, style, color, brushPasses, customerId, error = false;
+  const finished = () => step === tools.length;
+  const brushing = () => finished() && brushPasses < 2;
+  const styling = () => finished() && !brushing();
+  const currentTool = () => brushing() ? brushTool : tools[step];
   const inSalon = () => window.DressLabRooms?.current === "care" &&
     window.DressLabCareRoom?.currentTab === "hair";
-  const active = () => Boolean(rig && mask && inverse && inSalon() && !styling());
   const progress = () => coverage.reduce((a, b) => a + b, 0) / locks.length;
+  const validColor = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+  function currentHair() {
+    if (finished()) return styles.find(s => s.id === style);
+    if (step === 2) return soaked;
+    return step === 1 || progress() >= .55 ? lather : starter;
+  }
+  const active = () => Boolean(rig && inverse && inSalon() && !styling() && art.has(currentHair().id));
   function getState() {
-    return { customerId, phase: styling() ? "style" : "care", step, style,
-      selectedTool: styling() ? style : tools[step].id,
-      overallProgress: (step + progress()) / tools.length,
+    return { customerId, phase: styling() ? "style" : brushing() ? "brush" : "care",
+      step, style, color, appearance: currentHair().id,
+      selectedTool: styling() ? style : currentTool().id,
+      overallProgress: brushing() ? brushPasses / 2 : (step + progress()) / tools.length,
       hint: error ? "헤어 이미지를 불러오지 못했어. 새로고침해 줘." :
-        styling() ? "원하는 헤어스타일을 골라 줘" : tools[step].hint };
+        brushing() ? (brushPasses ? "한 번 더 아래로 빗어 줘" : "머리를 위에서 아래로 두 번 빗어 줘") :
+        styling() ? "헤어스타일과 색을 골라 줘" : currentTool().hint };
   }
   function repaint() {
     if (rig && !frame) frame = requestAnimationFrame(() => { frame = 0; rig.render(); });
@@ -63,7 +81,7 @@
   }
   function save() {
     try {
-      localStorage.setItem(storageKey(customerId), JSON.stringify({ step, coverage, style }));
+      localStorage.setItem(storageKey(customerId), JSON.stringify({ step, coverage, style, color, brushPasses }));
     } catch (_) { /* Keep playing when storage is unavailable. */ }
   }
   function restore(id) {
@@ -72,12 +90,17 @@
     step = 0;
     coverage = locks.map(() => 0);
     style = null;
+    color = null;
+    brushPasses = 0;
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey(id)));
       if (!Number.isInteger(saved?.step) || saved.step < 0 || saved.step > tools.length) return;
       if (saved.step === tools.length) {
         if (!styles.some(s => s.id === saved.style)) return;
         style = saved.style;
+        color = validColor(saved.color) ? saved.color.toLowerCase() : null;
+        // Loading a finished customer counts as a visit. Keep a half-done brush.
+        brushPasses = saved.brushPasses === 1 ? 1 : 0;
       } else {
         if (!Array.isArray(saved.coverage) || saved.coverage.length !== locks.length ||
             !saved.coverage.every(n => Number.isFinite(n) && n >= 0 && n <= 1)) return;
@@ -92,6 +115,13 @@
     if (!inSalon() || !styling() || !styles.some(item => item.id === id)) return false;
     if (style !== id) shine();
     style = id;
+    save();
+    update();
+    return true;
+  }
+  function setColor(value) {
+    if (!inSalon() || !styling() || (value !== null && !validColor(value))) return false;
+    color = value === null ? null : value.toLowerCase();
     save();
     update();
     return true;
@@ -112,7 +142,8 @@
     if (progress() >= .88) {
       step++;
       coverage.fill(0);
-      if (styling()) {
+      if (finished()) {
+        brushPasses = 2;
         style = styles[0].id;
         shine();
       }
@@ -120,10 +151,21 @@
     }
     update();
   }
-  function brush(x, y, amount) {
-    const ix = Math.floor(x - mask.x), iy = Math.floor(y - starter.y);
-    if (ix < 0 || iy < 0 || ix >= mask.width || iy >= mask.height ||
-        mask.data[(iy * mask.width + ix) * 4 + 3] < 48) return;
+  function completeBrush() {
+    brushPasses++;
+    shine();
+    if (styling() && stroke) return endStroke();
+    save();
+    update();
+  }
+  function onHair(item, x, y) {
+    const sprite = art.get(item.id);
+    if (!sprite) return false;
+    const ix = Math.floor(x - sprite.x), iy = Math.floor(y - item.y);
+    return ix >= 0 && iy >= 0 && ix < sprite.img.width && iy < sprite.img.height &&
+      sprite.pixels.data[(iy * sprite.img.width + ix) * 4 + 3] >= 48;
+  }
+  function treat(x, y, amount) {
     locks.forEach(([lx, ly], i) => {
       const weight = clamp((112 - Math.hypot(x - lx, y - ly)) / 66);
       coverage[i] = clamp(coverage[i] + amount * weight);
@@ -141,24 +183,42 @@
     cursor.style.top = (event.clientY - box.top) + "px";
     cursor.hidden = false;
     const previous = stroke.point;
+    const item = currentHair();
     if (previous) {
       const dx = point.x - previous.x, dy = point.y - previous.y;
       const distance = Math.hypot(dx, dy);
       const count = Math.ceil(distance / 12);
       for (let i = 1; i <= count; i++) {
-        brush(previous.x + dx * i / count, previous.y + dy * i / count, distance / count / 108);
+        const x = previous.x + dx * i / count, y = previous.y + dy * i / count;
+        if (brushing()) {
+          // A second pass needs a new stroke or a deliberate upward return.
+          if (dy < 0) {
+            stroke.rise -= dy / count;
+            if (stroke.rise >= 52) stroke.combed = 0;
+          } else if (dy > 0 && onHair(item, x, y) && stroke.combed < 85) {
+            stroke.rise = 0;
+            stroke.combed += dy / count;
+            if (stroke.combed >= 85) {
+              completeBrush();
+              if (!stroke) return;
+            }
+          }
+        } else if (onHair(item, x, y) || (step === 1 && onHair(soaked, x, y))) {
+          treat(x, y, distance / count / 108);
+        }
       }
-    } else {
-      brush(point.x, point.y, .5);
+    } else if (!brushing() && onHair(item, point.x, point.y)) {
+      treat(point.x, point.y, .5);
     }
     stroke.point = point;
-    finishPass();
+    if (brushing()) repaint();
+    else finishPass();
   }
   function begin(event, shelf) {
     if (!active() || stroke) return;
-    stroke = { id: event.pointerId, shelf, point: null };
-    cursor.src = tools[step].image;
-    cursor.dataset.tool = tools[step].id;
+    stroke = { id: event.pointerId, shelf, point: null, combed: 0, rise: 0 };
+    cursor.src = currentTool().image;
+    cursor.dataset.tool = currentTool().id;
     if (!shelf) {
       try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* Pointer already ended. */ }
     }
@@ -178,7 +238,7 @@
     });
   }
   window.addEventListener("dresslab:hair-tool-drag", ({ detail }) => {
-    if (!active() || detail.tool !== tools[step].id) return;
+    if (!active() || detail.tool !== currentTool().id) return;
     if (detail.phase === "start") begin(detail, true);
     else if (stroke?.shelf && stroke.id === detail.pointerId) {
       if (detail.phase === "move") move(detail);
@@ -186,9 +246,10 @@
     }
   });
   window.addEventListener("dresslab:hair-tool-key", ({ detail }) => {
-    if (!active() || stroke || detail.tool !== tools[step].id) return;
+    if (!active() || stroke || detail.tool !== currentTool().id) return;
+    if (brushing()) return completeBrush();
     const [x, y] = locks[coverage.indexOf(Math.min(...coverage))];
-    brush(x, y, 1);
+    treat(x, y, 1);
     finishPass();
     save();
   });
@@ -198,7 +259,17 @@
     restore(detail.customerId);
     update();
   });
-  for (const type of ["blur", "pagehide", "resize", "dresslab:room-change", "dresslab:care-tab-change"]) {
+  for (const type of ["dresslab:room-change", "dresslab:care-tab-change"]) {
+    window.addEventListener(type, () => {
+      endStroke();
+      if (!inSalon() && styling()) {
+        brushPasses = 0;
+        save();
+        update();
+      }
+    });
+  }
+  for (const type of ["blur", "pagehide", "resize"]) {
     window.addEventListener(type, endStroke);
   }
   document.addEventListener("visibilitychange", () => { if (document.hidden) endStroke(); });
@@ -229,45 +300,23 @@
   }
   function drawCare(ctx) {
     const time = reduced.matches ? 0 : performance.now() / 330;
-    const guide = step === 0 && progress() > .45;
+    const guide = step !== 2 && progress() > .38;
+    const suds = currentHair() === starter;
     for (let i = 0; i < locks.length; i++) {
       const [x, y] = locks[i], value = coverage[i], drift = Math.sin(time + i * 5);
       const variation = Math.sin(i * 7.8);
-      const foam = step === 0 ? value : step === 1 ? 1 - value : 0;
-      const water = step === 1 ? value : step === 2 ? 1 - value : 0;
       if (guide && value < .55) sparkle(ctx, x, y, 14 + 3 * drift);
-      if (foam > .04) {
+      if (step === 2 && value > .5) sparkle(ctx, x, y, 9 + 2 * drift);
+      if (suds && value > .04) {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(i * 2.4 + drift * .12);
-        const r = Math.sqrt(foam) * (30 + 6 * variation);
+        const r = Math.sqrt(value) * (30 + 6 * variation);
         bubble(ctx, -23, 6, r * .73);
         bubble(ctx, 6, drift * 2, r);
         bubble(ctx, -12, -20 + drift * 3, r * .53);
         bubble(ctx, 21, -32 + drift * 4, r * .23);
         bubble(ctx, -31, -20 + drift * 2, r * .19);
-        ctx.restore();
-      }
-      if (water > .04) {
-        ctx.save();
-        ctx.translate(x, y + drift * 4);
-        const size = Math.sqrt(water) * (1 + .22 * variation);
-        ctx.scale(size, size);
-        ctx.rotate(variation * .16);
-        ctx.beginPath();
-        ctx.moveTo(0, -17);
-        ctx.bezierCurveTo(-4, -7, -18, 5, -8, 13);
-        ctx.bezierCurveTo(6, 23, 20, 9, 6, -6);
-        ctx.closePath();
-        ctx.fillStyle = "#98e1ffe6";
-        ctx.fill();
-        ctx.strokeStyle = "#e4f9ff";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(-3, 6, 3.4, 0, Math.PI * 2);
-        ctx.fillStyle = "white";
-        ctx.fill();
         ctx.restore();
       }
     }
@@ -290,18 +339,121 @@
     }
   }
 
+  function surface(width, height) {
+    const layer = document.createElement("canvas");
+    layer.width = width;
+    layer.height = height;
+    return layer.getContext("2d");
+  }
+
+  // The rinse mask reveals the flatter, wet silhouette under the shower.
+  // Use complementary masks because the two hairstyles have different edges.
+  let rinse, reveal, lastRinse;
+  function drawRinse(ctx) {
+    const key = coverage.join();
+    const foam = art.get(lather.id), wet = art.get(soaked.id);
+    if (key !== lastRinse) {
+      lastRinse = key;
+      rinse ||= surface(658, 610);
+      reveal ||= surface(658, 610);
+      rinse.globalCompositeOperation = "source-over";
+      rinse.clearRect(0, 0, 658, 610);
+      locks.forEach(([x, ly], i) => {
+        if (!coverage[i]) return;
+        const y = ly - lather.y;
+        // Extend the outer locks all the way to the crown and the loose ends.
+        const edge = ly < 530 || ly > 825;
+        const gradient = rinse.createRadialGradient(x, y, edge ? 111 : 52, x, y, edge ? 156 : 132);
+        gradient.addColorStop(0, "#fff");
+        gradient.addColorStop(1, "#ffffff00");
+        rinse.fillStyle = gradient;
+        rinse.globalAlpha = coverage[i];
+        rinse.fillRect(x - 156, y - 156, 312, 312);
+      });
+      rinse.globalAlpha = 1;
+      reveal.globalCompositeOperation = "copy";
+      reveal.drawImage(rinse.canvas, 0, 0);
+      reveal.globalCompositeOperation = "source-in";
+      reveal.drawImage(wet.img, wet.x, soaked.y - lather.y);
+      rinse.globalCompositeOperation = "source-out";
+      rinse.drawImage(foam.img, foam.x, 0);
+      rinse.globalCompositeOperation = "lighter";
+      rinse.drawImage(reveal.canvas, 0, 0);
+    }
+    ctx.drawImage(rinse.canvas, 0, lather.y);
+  }
+
+  // Source luminance at the outline, midtone and glossy highlights. Normalize
+  // these separately so black hair can go blonde and blonde can go black.
+  const tones = {
+    bob: [24, 71, 208], buns: [36, 149, 246], hime: [26, 70, 193],
+    waves: [62, 168, 247], braids: [43, 147, 241]
+  };
+  // Pin and ribbon outlines in each WebP's own pixel coordinates.
+  const accessories = {
+    bob: "M442 168L455 183L471 181L464 199L470 217L454 214L440 227L437 206L421 197L438 188Z " +
+      "M466 218L473 228L483 229L478 240L480 255L469 251L459 259L458 245L450 235L461 231Z",
+    buns: "M23 234Q37 209 58 187Q48 174 44 155Q59 132 87 130L103 119Q130 86 163 88Q175 88 169 128Q163 142 105 144Q97 181 95 226L71 239L83 174Q52 221 39 260Z " +
+      "M538 234Q525 209 504 187Q515 174 518 155Q502 132 476 130L460 119Q433 86 402 88Q391 88 396 128Q402 142 459 144Q467 181 468 226L491 239L479 174Q510 221 523 260Z",
+    braids: "M6 543Q22 534 48 552L63 552Q81 537 106 550L95 593L75 587Q90 603 97 629L77 648Q70 609 58 578H49Q31 613 24 648L7 628Q15 604 30 587L6 591Z " +
+      "M555 543Q539 534 515 552L499 552Q478 537 456 551L467 593L486 587Q472 603 466 630L486 648Q491 609 505 578H514Q531 613 538 648L554 627Q547 604 531 587L554 591Z"
+  };
+  function tinted(sprite) {
+    const { item, img, pixels } = sprite;
+    if (!tones[item.id]) return img;
+    if (sprite.color === color) return sprite.paint.canvas;
+    const [dark, mid, high] = tones[item.id];
+    const paint = sprite.paint ||= surface(img.width, img.height);
+    const result = paint.createImageData(img.width, img.height);
+    // Reserve some tonal range for highlights and outlines even at white/black.
+    const rgb = [1, 3, 5].map(i => Math.max(14, Math.min(238, parseInt(color.slice(i, i + 2), 16))));
+    const table = new Uint8ClampedArray(256 * 3);
+    for (let l = 0; l < 256; l++) {
+      const shade = clamp((l - dark) / (mid - dark));
+      const gloss = clamp((l - mid) / (high - mid));
+      rgb.forEach((channel, i) => {
+        const shadow = 10 + channel * .22;
+        table[l * 3 + i] = shadow + (channel - shadow) * shade +
+          (255 - channel) * (.35 * gloss + .52 * gloss * gloss);
+      });
+    }
+    const src = pixels.data, dst = result.data;
+    for (let i = 0; i < src.length; i += 4) {
+      if (!src[i+3]) continue;
+      const k = 3 * Math.round(.25 * src[i] + .6 * src[i+1] + .15 * src[i+2]);
+      dst[i] = table[k];
+      dst[i+1] = table[k+1];
+      dst[i+2] = table[k+2];
+      dst[i+3] = src[i+3];
+    }
+    paint.putImageData(result, 0, 0);
+    if (accessories[item.id]) {
+      paint.save();
+      paint.clip(new Path2D(accessories[item.id]));
+      paint.globalCompositeOperation = "copy";
+      paint.drawImage(img, 0, 0);
+      paint.restore();
+    }
+    sprite.color = color;
+    return paint.canvas;
+  }
+
   function draw(ctx) {
     if (rig.facialCare?.active) return; // Leave the forehead clear for cleansing.
-    const item = styling() ? styles.find(s => s.id === style) : starter;
-    const image = art.get(item.id);
-    if (!image) return;
+    const item = currentHair();
+    const sprite = art.get(item.id) || art.get(starter.id);
+    if (!sprite) return;
     const scale = (shape?.head || 100) / 100;
     const { x, jawY } = shape?.headNeckAnchors || { x: 329, jawY: 926 };
     const shift = shape?.neckOffsetY() || 0;
     ctx.translate(x, jawY + shift);
     ctx.scale(scale, scale);
     ctx.translate(-x, -jawY);
-    ctx.drawImage(image, 329 - image.width / 2, item.y);
+    if (step === 1 && progress() && art.has(soaked.id) && art.has(lather.id)) {
+      drawRinse(ctx);
+    } else {
+      ctx.drawImage(color ? tinted(sprite) : sprite.img, sprite.x, sprite.item.y);
+    }
     if (!inSalon()) return;
     // Keep all styles in view even after changing head size and neck length.
     const zoom = 1.83 / scale;
@@ -311,7 +463,13 @@
     if (canvas.style.getPropertyValue("--hair-camera") !== camera) {
       canvas.style.setProperty("--hair-camera", camera);
     }
-    if (styling()) {
+    inverse = ctx.getTransform().inverse();
+    if (finished()) {
+      if (brushing() && stroke?.point && stroke.combed > 0) {
+        const {x, y} = stroke.point;
+        sparkle(ctx, x - 18, y - 38, 14);
+        sparkle(ctx, x + 15, y - 58, 10);
+      }
       const left = (shineUntil - performance.now()) / 650;
       if (left > 0) {
         ctx.globalAlpha = Math.sin(left * Math.PI);
@@ -322,13 +480,6 @@
       }
       return;
     }
-    // Wet gloss stays inside the sprite alpha and fades as the hair dries.
-    if (step > 0 && wetHair) {
-      ctx.globalAlpha = step === 1 ? progress() : 1 - progress();
-      ctx.drawImage(wetHair, mask.x, starter.y);
-      ctx.globalAlpha = 1;
-    }
-    inverse = ctx.getTransform().inverse();
     drawCare(ctx);
   }
 
@@ -336,27 +487,18 @@
     rig = renderer;
     shape = bodyShape;
     rig.hair = { draw };
-    for (const item of [starter, ...styles]) {
+    for (const item of [starter, lather, soaked, ...styles]) {
       const img = new Image();
       img.onload = () => {
-        art.set(item.id, img);
-        if (item === starter) {
-          const surface = document.createElement("canvas");
-          surface.width = img.width; surface.height = img.height;
-          const ctx = surface.getContext("2d");
-          ctx.drawImage(img, 0, 0);
-          mask = { x: 329 - img.width / 2, width: img.width, height: img.height,
-            data: ctx.getImageData(0, 0, img.width, img.height).data };
-          ctx.globalCompositeOperation = "source-atop";
-          ctx.fillStyle = "#22264558";
-          ctx.fillRect(0, 0, img.width, img.height);
-          wetHair = surface;
-        }
+        const ctx = surface(img.width, img.height);
+        ctx.drawImage(img, 0, 0);
+        const pixels = ctx.getImageData(0, 0, img.width, img.height);
+        art.set(item.id, { item, img, x: 329 - img.width / 2, pixels });
         update();
       };
       img.onerror = () => { error = true; update(); };
       img.src = item.image;
     }
   }
-  window.DressLabHairCare = { bind, getState, selectStyle, tools, styles };
+  window.DressLabHairCare = { bind, getState, selectStyle, setColor, tools, styles, brushTool, colors };
 })();
