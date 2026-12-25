@@ -117,6 +117,31 @@ async function run() {
   assert.equal(state().overallProgress, 1);
   assert.equal(state().style, "bob");
   assert.equal(facial.getState().overallProgress, 0);
+  if (refresh) {
+    const samples = [
+      ["강아지눈", "eyes04", 100, 100, 0],
+      ["별빛 홍채 적용", "eyes06", 100, 100, 0],
+      ["가로 +18% · 세로 −20%", "eyes06", 118, 80, 0],
+      ["위로 20칸", "eyes06", 118, 80, 20]
+    ];
+    const strip = createCanvas(1440, 458), ctx = strip.getContext("2d");
+    ctx.fillStyle = "#FFFDFA";
+    ctx.fillRect(0, 0, strip.width, strip.height);
+    for (const [i, [label, iris, eyeWidth, eyeHeight, eyeY]] of samples.entries()) {
+      assert.ok(await face.selectEyeParts("eyes04", iris));
+      assert.ok(face.setState({ eyeWidth, eyeHeight, eyeY }));
+      eyes.centerGaze();
+      ctx.fillStyle = "#FBEFF3";
+      ctx.fillRect(360*i + 4, 4, 352, 392);
+      ctx.drawImage(canvas, 54, 438, 550, 612.5, 360*i + 4, 4, 352, 392);
+      ctx.fillStyle = "#392833";
+      ctx.font = 'bold 25px "Noto Sans CJK KR", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(label, 360*i + 180, 435);
+    }
+    fs.writeFileSync(file("docs/eye-transforms.png"), strip.toBuffer("image/png"));
+    await face.reset();
+  }
   const sheet = createCanvas(1500, 486), draw = sheet.getContext("2d");
   const renders = new Set();
   draw.fillStyle = "white";
@@ -124,7 +149,8 @@ async function run() {
   for (const [i, style] of hair.styles.entries()) {
     assert.ok(hair.selectStyle(style.id));
     assert.equal(state().style, style.id);
-    assert.ok(await face.selectEyeShape(face.eyeShapes[i+1].id));
+    const pair = face.eyeShapes[i+1].id;
+    assert.ok(await face.selectEyeParts(pair, pair));
     assert.ok(wardrobe.equipSet(["harbor","cherry","circuit","cherry","harbor"][i]));
     eyes.centerGaze();
     rig.render();

@@ -8,25 +8,34 @@
   const editor = scene?.querySelector(".ui-editor");
   if (!scene || !editor) return;
 
-  const controls = [
+  const eyeControls = [
     ["eyeSize", "눈 크기"],
+    ["eyeWidth", "눈 가로 비율"],
+    ["eyeHeight", "눈 세로 비율"],
     ["eyeSpacing", "미간 간격"],
+    ["eyeY", "눈 상하 위치"]
+  ];
+  const features = [
     ["noseSize", "코 크기"],
     ["mouthSize", "입 크기"]
   ];
+  const controls = [...eyeControls, ...features];
   function slider([key, label]) {
+    const vertical = key === "eyeY";
+    const [min, max] = window.DressLabEyesConfig?.APPEARANCE_LIMITS[key] || [75, 125];
     return [
       '<div class="ui-magic-row ui-face-row">',
         '<label class="ui-magic-title" for="face-range-', key, '">', label, '</label>',
         '<div class="ui-magic-input-line">',
           '<output class="ui-magic-output" for="face-range-', key,
-            '" id="face-value-', key, '">0%</output>',
+            '" id="face-value-', key, '">', vertical ? '0' : '0%', '</output>',
           '<button type="button" class="ui-magic-step" data-face-step="-1" data-face-key="', key,
-            '" aria-label="', label, ' 줄이기" disabled>−</button>',
+            '" aria-label="', label, vertical ? ' 내리기' : ' 줄이기', '" disabled>−</button>',
           '<input class="ui-magic-slider" type="range" id="face-range-', key,
-            '" data-face-key="', key, '" min="75" max="125" step="1" value="100" disabled>',
+            '" data-face-key="', key, '" min="', min, '" max="', max,
+            '" step="1" value="', vertical ? 0 : 100, '" disabled>',
           '<button type="button" class="ui-magic-step" data-face-step="1" data-face-key="', key,
-            '" aria-label="', label, ' 늘이기" disabled>+</button>',
+            '" aria-label="', label, vertical ? ' 올리기' : ' 늘이기', '" disabled>+</button>',
         '</div>',
       '</div>'
     ].join("");
@@ -50,11 +59,15 @@
   panel.setAttribute("aria-busy", "true");
   panel.innerHTML = [
     '<h2 class="ui-face-title">얼굴</h2>',
-    '<div class="ui-face-controls">', controls.slice(0, 2).map(slider).join(""), '</div>',
     '<section class="ui-face-shapes" aria-labelledby="ui-eye-shapes-title">',
       '<h3 id="ui-eye-shapes-title">눈 모양</h3>',
       '<div class="ui-face-shape-list" role="group" aria-label="눈 모양 선택"></div>',
     '</section>',
+    '<section class="ui-face-shapes" aria-labelledby="ui-iris-shapes-title">',
+      '<h3 id="ui-iris-shapes-title">홍채 모양</h3>',
+      '<div class="ui-face-shape-list ui-face-iris-list" role="group" aria-label="홍채 모양 선택"></div>',
+    '</section>',
+    '<div class="ui-face-controls ui-face-features">', eyeControls.map(slider).join(""), '</div>',
     '<section class="ui-face-color-section" aria-labelledby="ui-eye-color-title">',
       '<div class="ui-face-color-heading">',
         '<h3 id="ui-eye-color-title">눈 색</h3>',
@@ -67,7 +80,7 @@
         '<div class="ui-sliders" aria-label="눈 색 HSB 슬라이더">', colorSliders, '</div>',
       '</div>',
     '</section>',
-    '<div class="ui-face-controls ui-face-features">', controls.slice(2).map(slider).join(""), '</div>',
+    '<div class="ui-face-controls ui-face-features">', features.map(slider).join(""), '</div>',
     '<div class="ui-face-actions"><button type="button" class="ui-face-reset" disabled>얼굴 초기화</button></div>',
     '<p class="ui-face-status" role="status" aria-live="polite">얼굴을 불러오는 중…</p>'
   ].join("");
@@ -75,7 +88,10 @@
 
   const ranges = Object.fromEntries(controls.map(([key]) => [key, panel.querySelector("#face-range-" + key)]));
   const outputs = Object.fromEntries(controls.map(([key]) => [key, panel.querySelector("#face-value-" + key)]));
-  const shapeList = panel.querySelector(".ui-face-shape-list");
+  const pickers = [
+    { list: panel.querySelector(".ui-face-shape-list"), key: "eyeShape", label: "눈 모양" },
+    { list: panel.querySelector(".ui-face-iris-list"), key: "irisShape", label: "홍채 모양" }
+  ];
   const originalButton = panel.querySelector(".ui-face-original");
   const resetButton = panel.querySelector(".ui-face-reset");
   const colorState = panel.querySelector(".ui-face-color-state");
@@ -99,7 +115,9 @@
     panel.querySelectorAll("[data-face-step]").forEach(button => {
       button.disabled = !face || (button.dataset.faceKey.startsWith("eye") && !hasEyes);
     });
-    shapeList.querySelectorAll("button").forEach(button => { button.disabled = !hasEyes || busy; });
+    for (const { list } of pickers) {
+      list.querySelectorAll("button").forEach(button => { button.disabled = !hasEyes || busy; });
+    }
     originalButton.disabled = !hasEyes;
     resetButton.disabled = !face || busy;
     colorTools.inert = !hasEyes;
@@ -116,28 +134,38 @@
     const state = face.getState();
     for (const [key] of controls) {
       ranges[key].value = String(state[key]);
-      outputs[key].textContent = deltaLabel(state[key]);
+      const value = state[key];
+      outputs[key].textContent = key === "eyeY"
+        ? (value > 0 ? "↑" : value < 0 ? "↓" : "") + Math.abs(value)
+        : deltaLabel(value);
+      if (key === "eyeY") {
+        ranges[key].setAttribute("aria-valuetext", value ? (value > 0 ? "위로 " : "아래로 ") + Math.abs(value) : "기본 위치");
+      }
     }
-    shapeList.querySelectorAll("[data-eye-shape]").forEach(button => {
-      button.setAttribute("aria-pressed", String(button.dataset.eyeShape === state.eyeShape));
-    });
+    for (const { list, key } of pickers) {
+      list.querySelectorAll("button").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset[key] === state[key]));
+      });
+    }
     const original = state.eyeColor === null;
     originalButton.setAttribute("aria-pressed", String(original));
     colorState.textContent = original ? "원래 색 사용 중" : "선택한 색 사용 중";
     colorTools.dataset.original = String(original);
     // The neutral wheel is only a starting choice; null retains the PNG color.
     // Neither mounting nor external state changes should become a user edit.
-    const selectedShape = face.eyeShapes?.find(shape => shape.id === state.eyeShape);
-    const wheelHex = original ? (selectedShape?.defaultColor || "#9F2C3E") : state.eyeColor;
+    const selectedIris = face.eyeShapes?.find(shape => shape.id === state.irisShape);
+    const wheelHex = original ? (selectedIris?.defaultColor || "#9F2C3E") : state.eyeColor;
     if (colorWheel?.getColor().hex !== wheelHex) colorWheel?.setHex(wheelHex, false);
   }
 
-  async function drawShapePreview(canvas, shape) {
+  async function drawShapePreview(canvas, shape, key) {
     const context = canvas.getContext("2d");
     if (!context) return;
     try {
-      const paths = shape.preview ? [shape.preview]
-        : ["sclera", "pupil", "highlights", "eyelashes"].map(key => shape.sources?.[key]);
+      const iris = key === "irisShape";
+      const preview = iris ? shape.irisPreview : shape.preview;
+      const layers = iris ? ["pupil", "highlights"] : ["sclera", "eyelashes"];
+      const paths = preview ? [preview] : layers.map(layer => shape.sources?.[layer]);
       if (paths.some(path => typeof path !== "string" || !path)) return;
       const images = await Promise.all(paths.map(src => new Promise((resolve, reject) => {
         const image = new Image();
@@ -147,7 +175,7 @@
       })));
       if (!canvas.isConnected) return;
       const box = shape.box;
-      const source = shape.preview ? { x: 0, y: 0, w: images[0].naturalWidth, h: images[0].naturalHeight } : box;
+      const source = preview ? { x: 0, y: 0, w: images[0].naturalWidth, h: images[0].naturalHeight } : box;
       if (!source?.w || !source?.h) return;
       const scale = Math.min(canvas.width / source.w, canvas.height / source.h);
       const width = source.w * scale, height = source.h * scale;
@@ -159,27 +187,29 @@
   }
 
   function renderShapes() {
-    shapeList.replaceChildren();
     const catalog = face?.eyeShapes || window.DressLabEyeShapes;
     const shapes = Array.isArray(catalog) ? catalog.filter(shape => shape &&
       typeof shape.id === "string" && typeof shape.label === "string") : [];
-    for (const shape of shapes) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ui-face-shape";
-      button.dataset.eyeShape = shape.id;
-      button.setAttribute("aria-label", "눈 모양 " + shape.label);
-      button.setAttribute("aria-pressed", "false");
-      const preview = document.createElement("canvas");
-      preview.width = 360;
-      preview.height = 144;
-      preview.hidden = true;
-      preview.setAttribute("aria-hidden", "true");
-      const label = document.createElement("span");
-      label.textContent = shape.label;
-      button.append(preview, label);
-      shapeList.appendChild(button);
-      drawShapePreview(preview, shape);
+    for (const { list, key, label } of pickers) {
+      list.replaceChildren();
+      for (const shape of shapes) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ui-face-shape";
+        button.dataset[key] = shape.id;
+        button.setAttribute("aria-label", label + " " + shape.label);
+        button.setAttribute("aria-pressed", "false");
+        const preview = document.createElement("canvas");
+        preview.width = 180;
+        preview.height = 144;
+        preview.hidden = true;
+        preview.setAttribute("aria-hidden", "true");
+        const caption = document.createElement("span");
+        caption.textContent = shape.label;
+        button.append(preview, caption);
+        list.appendChild(button);
+        drawShapePreview(preview, shape, key);
+      }
     }
   }
 
@@ -245,6 +275,11 @@
     const shape = event.target.closest("[data-eye-shape]");
     if (shape && face && shape.dataset.eyeShape !== face.getState().eyeShape) {
       applyAsync(() => face.selectEyeShape(shape.dataset.eyeShape), "눈 모양을 불러오는 중…", "눈 모양을 불러오지 못했어.");
+      return;
+    }
+    const iris = event.target.closest("[data-iris-shape]");
+    if (iris && face && iris.dataset.irisShape !== face.getState().irisShape) {
+      applyAsync(() => face.selectIrisShape(iris.dataset.irisShape), "홍채를 불러오는 중…", "홍채를 불러오지 못했어.");
       return;
     }
     if (event.target.closest(".ui-face-original") && face) {

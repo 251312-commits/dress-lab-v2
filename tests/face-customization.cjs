@@ -129,7 +129,7 @@ function screenshot(eyes) {
   const eyes = new sandbox.window.DressLabEyes(rig, canvas);
   eyes.bodyShape = bodyShape;
   await eyes.load();
-  assert.deepEqual(json(eyes.getAppearance()), { eyeSize: 100, eyeSpacing: 100, eyeColor: null, eyeShape: 'eyes01' });
+  assert.deepEqual(json(eyes.getAppearance()), { eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0, eyeColor: null, eyeShape: 'eyes01', irisShape: 'eyes01' });
   const returned = eyes.getAppearance(); returned.eyeSize = 1;
   assert.equal(eyes.getAppearance().eyeSize, 100, 'Appearance snapshots cannot mutate the renderer');
 
@@ -158,10 +158,30 @@ function screenshot(eyes) {
     assert.ok(outerLeft.x >= base.faceBounds.left && outerRight.x <= base.faceBounds.right,
       'Large/wide eyes must stay within the head bounds');
   }
+  // Stretch independently around the white of each eye, then raise the pair.
+  assert.ok(eyes.setAppearance({ eyeSize: 100, eyeWidth: 118, eyeHeight: 80, eyeY: 20, eyeSpacing: 100 }));
+  const stretched = screenshot(eyes);
+  for (let i = 0; i < 2; i++) {
+    const { sclera } = eyes.eyeParts[i];
+    const x = eyes.box.x + sclera.cx, y = eyes.box.y + sclera.cy;
+    for (const { matrix } of stretched.slice(4 * i, 4 * i + 4)) {
+      near(matrix[0], 1.18, 'X stretch');
+      near(matrix[3], 0.8, 'Y stretch');
+      near(point(matrix, x, y).x, x, 'X anchor');
+      near(point(matrix, x, y).y, y - 20, 'Y offset');
+    }
+  }
+  near(eyes.eyeInCanvas().y, eyes.eye.y - 20, 'Gaze must follow vertical placement');
+  eyes.blinkValue = 0.8;
+  near(screenshot(eyes)[0].matrix[3], 0.16, 'Blink scales the stretched eye');
+  eyes.blinkValue = 0;
+  assert.ok(eyes.setAppearance({ eyeWidth: 100, eyeHeight: 100, eyeY: 0 }));
   const beforeInvalid = json(eyes.getAppearance());
   assert.equal(eyes.setAppearance({ eyeSize: 80, eyeColor: 'invalid' }), false);
   assert.deepEqual(json(eyes.getAppearance()), beforeInvalid, 'Invalid patches must be atomic');
   assert.equal(eyes.setAppearance({ eyeSize: NaN }), false);
+  assert.equal(eyes.setAppearance({ eyeY: NaN, eyeWidth: 75 }), false);
+  assert.deepEqual(json(eyes.getAppearance()), beforeInvalid);
   eyes.setAppearance({ eyeSize: -10, eyeSpacing: 1000 });
   assert.equal(eyes.getAppearance().eyeSize, 75);
   assert.equal(eyes.getAppearance().eyeSpacing, 125);
@@ -220,6 +240,13 @@ function screenshot(eyes) {
   // Controller-level tests are below; it owns nose/mouth and coordinates UI state.
   loadScript('rig/face.js');
   const face = new sandbox.window.DressLabFace(rig, bodyShape, eyes);
+  assert.ok(await face.selectIrisShape('fast'));
+  assert.equal(face.getState().eyeShape, 'eyes01');
+  assert.equal(await face.selectIrisShape('missing'), false);
+  assert.equal(face.getState().irisShape, 'fast');
+  assert.ok(await face.selectEyeShape('wide'));
+  assert.equal(face.getState().irisShape, 'fast');
+  assert.ok(face.setState({ eyeWidth: 87, eyeHeight: 121, eyeY: 13 }));
   assert.equal(face.setState({ eyeSize: 115, eyeSpacing: 90, noseSize: 80, mouthSize: 120, eyeColor: '#5588CC' }), true);
   assert.equal(face.getState().eyeSize, 115);
   assert.equal(eyes.getAppearance().eyeSize, 115);
@@ -251,8 +278,12 @@ function screenshot(eyes) {
   }
   assert.equal(await face.selectEyeShape('missing'), false);
   assert.equal(face.getState().eyeShape, eyes.getAppearance().eyeShape);
+  assert.equal(face.getState().irisShape, 'fast');
+  const anchor = bodyShape.headNeckAnchors;
+  near(eyes.eyeInCanvas().y, anchor.jawY + (eyes.eye.y - 13 - anchor.jawY) * .75 - 12,
+    'Offset follows the same neck and head transform as the artwork');
   assert.equal(await face.reset(), true);
-  assert.deepEqual(json(face.getState()), { eyeSize: 100, eyeSpacing: 100, eyeColor: null, eyeShape: 'eyes01', noseSize: 100, mouthSize: 100 });
+  assert.deepEqual(json(face.getState()), { eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0, eyeColor: null, eyeShape: 'eyes01', irisShape: 'eyes01', noseSize: 100, mouthSize: 100 });
   assert.equal(bodyShape.head, 75, 'Face reset must not reset the body');
   await face.selectEyeShape('fast');
   sandbox.window.DressLabEyeShapes[0] = variant('eyes01', 'reset-slow');

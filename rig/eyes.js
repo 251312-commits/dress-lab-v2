@@ -16,7 +16,10 @@
   const FACE_BOUNDS = Object.freeze({ left: 135, right: 523 });
   const DEFAULT_SHAPE = Object.freeze({ id: "eyes01", label: "기본", box: BOX, eye: EYE,
     sources: SOURCES, faceBounds: FACE_BOUNDS, defaultColor: "#9F2C3E" });
-  const APPEARANCE_LIMITS = Object.freeze({ eyeSize: [75, 125], eyeSpacing: [75, 125] });
+  const APPEARANCE_LIMITS = Object.freeze({
+    eyeSize: [75, 125], eyeWidth: [75, 125], eyeHeight: [75, 125],
+    eyeSpacing: [75, 125], eyeY: [-24, 24]
+  });
   const BLINK_DEPTH = 0.8;
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
   const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
@@ -164,7 +167,11 @@
       this.box = { ...BOX };
       this.eye = { ...EYE };
       this.faceBounds = { ...FACE_BOUNDS };
-      this.appearance = { eyeSize: 100, eyeSpacing: 100, eyeColor: null, eyeShape: "eyes01" };
+      this.appearance = {
+        eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0,
+        eyeColor: null, eyeShape: "eyes01", irisShape: "eyes01"
+      };
+      this.artwork = new WeakMap();
       this.limits = APPEARANCE_LIMITS;
       this.shapeRequest = 0;
       this.disposed = false;
@@ -253,12 +260,12 @@
       const colorChanged = next.eyeColor !== this.appearance.eyeColor;
       let tinted = null;
       try {
-        if (this.eyeParts) this.constrainSpacing(next, this.eyeParts, this.box, this.faceBounds);
+        if (this.eyeParts) this.constrainGeometry(next, this.eyeParts, this.box, this.faceBounds, this.eye);
         if (colorChanged && this.sprites) {
           tinted = this.tintPupil(this.sourcePupil, this.box, next.eyeColor, this.pupilPixels);
         }
       } catch (error) {
-        console.warn("눈 색을 적용하지 못했어:", error);
+        console.warn("눈 설정을 적용하지 못했어:", error);
         return false;
       }
       this.appearance = next;
@@ -271,8 +278,20 @@
       return true;
     }
 
-    constrainSpacing(appearance, parts, box, bounds) {
-      const size = appearance.eyeSize / 100;
+    constrainGeometry(appearance, parts, box, bounds, eye) {
+      // Combine overall size and independent stretch without exceeding the
+      // supported silhouette. Account for the lower lid pivot during blinking.
+      const maxStretch = Math.floor(12500 / appearance.eyeSize);
+      appearance.eyeWidth = Math.min(appearance.eyeWidth, maxStretch);
+      appearance.eyeHeight = Math.min(appearance.eyeHeight, maxStretch);
+      const height = appearance.eyeSize * appearance.eyeHeight / 10000;
+      const bottom = Math.max(...parts.map(({ sclera, eyelashes }) => {
+        const edge = Math.max(sclera.y1, eyelashes.y1, eye.lidBottom - box.y);
+        return box.y + sclera.cy + (edge - sclera.cy) * height;
+      }));
+      // Below y=866 the head narrows sharply towards the jaw.
+      appearance.eyeY = Math.max(appearance.eyeY, Math.min(0, Math.ceil(bottom - 866)));
+      const size = appearance.eyeSize * appearance.eyeWidth / 10000;
       const left = parts[0], right = parts[1];
       const centre = box.x + (left.sclera.cx + right.sclera.cx) / 2;
       const halfDistance = (right.sclera.cx - left.sclera.cx) / 2;
@@ -387,20 +406,74 @@
       return { box, eye, sprites, eyeParts, eyeMasks, faceBounds };
     }
 
-    async setShape(id) {
+    // Retain only the small registered crops and masks for each source style.
+    // A failed load can be retried. Never tint or replace a cached sprite.
+    artworkFor(definition) {
+      if (!this.artwork.has(definition)) {
+        const loading = this.loadShapeAssets(definition).catch(error => {
+          this.artwork.delete(definition);
+          throw error;
+        });
+        this.artwork.set(definition, loading);
+      }
+      return this.artwork.get(definition);
+    }
+
+    combineArtwork(frame, iris) {
+      const { box } = frame;
+      const sprites = { ...frame.sprites };
+      if (frame === iris) return { ...frame, sprites };
+
+      // Fit each iris and its glint together to the native pupil position.
+      // The original six drawings have different pupil sizes and offsets.
+      const eyeParts = frame.eyeParts.map(part => ({ ...part }));
+      const eyeMasks = { ...frame.eyeMasks };
+      for (const name of ["pupil", "highlights"]) {
+        const sprite = document.createElement("canvas");
+        sprite.width = box.w;
+        sprite.height = box.h;
+        const ctx = sprite.getContext("2d");
+        if (!ctx) throw new Error("홍채를 합성할 수 없어");
+        for (const [i, part] of frame.eyeParts.entries()) {
+          const source = iris.eyeParts[i].pupil, target = part.pupil;
+          const scale = Math.min(target.w / source.w, target.h / source.h);
+          const area = name === "pupil" ? source : iris.eyeParts[i].highlight;
+          ctx.drawImage(iris.sprites[name], area.x0, area.y0, area.w, area.h,
+            target.cx + (area.x0 - source.cx) * scale, target.cy + (area.y0 - source.cy) * scale,
+            area.w * scale, area.h * scale);
+        }
+        const alpha = readAlpha(sprite);
+        for (const part of eyeParts) {
+          const bounds = alphaBounds(alpha, part.from, part.to, box);
+          if (!bounds) throw new Error("홍채 위치를 확인해 줘");
+          if (name === "pupil") part.pupil = bounds;
+          else part.highlight = bounds;
+        }
+        if (name === "pupil") eyeMasks.pupil = distanceField(alpha, box);
+        sprites[name] = sprite;
+      }
+      return { ...frame, sprites, eyeParts, eyeMasks };
+    }
+
+    async setShape(id, irisId = this.appearance.irisShape) {
       const request = ++this.shapeRequest;
       if (this.disposed) return false;
-      const definition = this.getShapes().find(shape => shape.id === id);
-      if (!definition) return false;
+      const shapes = this.getShapes();
+      const definition = shapes.find(shape => shape.id === id);
+      const irisDefinition = shapes.find(shape => shape.id === irisId);
+      if (!definition || !irisDefinition) return false;
       // Even reselecting the active set cancels an older pending request.
-      if (this.sprites && this.appearance.eyeShape === id) return true;
+      if (this.sprites && this.appearance.eyeShape === id && this.appearance.irisShape === irisId) return true;
       try {
-        const loaded = await this.loadShapeAssets(definition);
+        const [frame, iris] = await Promise.all([
+          this.artworkFor(definition), this.artworkFor(irisDefinition)
+        ]);
         if (request !== this.shapeRequest || this.disposed) return false;
+        const loaded = this.combineArtwork(frame, iris);
         // Stage every allocation/tint before publishing the new shape. A bad
         // asset, tainted canvas or unavailable context leaves the old eyes intact.
-        const appearance = this.constrainSpacing({ ...this.appearance, eyeShape: id },
-          loaded.eyeParts, loaded.box, loaded.faceBounds);
+        const appearance = this.constrainGeometry({ ...this.appearance, eyeShape: id, irisShape: irisId },
+          loaded.eyeParts, loaded.box, loaded.faceBounds, loaded.eye);
         loaded.sourcePupil = loaded.sprites.pupil;
         const tinted = this.tintPupil(loaded.sourcePupil, loaded.box, this.appearance.eyeColor, null);
         loaded.sprites.pupil = tinted.sprite;
@@ -430,7 +503,7 @@
 
     async load() {
       const first = this.getShapes()[0];
-      if (!first || !await this.setShape(first.id)) throw new Error("기본 눈을 불러오지 못했어");
+      if (!first || !await this.setShape(first.id, first.id)) throw new Error("기본 눈을 불러오지 못했어");
       this.rig.eyes = this;
       this.canvas.addEventListener("pointerdown", this.onDown);
       this.canvas.addEventListener("pointermove", this.onMove);
@@ -510,6 +583,8 @@
       }
       this.prepareEyeLayers();
       const size = this.appearance.eyeSize / 100;
+      const scaleX = size * this.appearance.eyeWidth / 100;
+      const scaleY = size * this.appearance.eyeHeight / 100;
       const spacing = this.appearance.eyeSpacing / 100;
       const middle = (this.eyeParts[0].sclera.cx + this.eyeParts[1].sclera.cx) / 2;
       const halfDistance = (this.eyeParts[1].sclera.cx - this.eyeParts[0].sclera.cx) / 2;
@@ -523,8 +598,8 @@
         const cx = BOX.x + part.sclera.cx, cy = BOX.y + part.sclera.cy;
         const targetX = BOX.x + middle + (i ? 1 : -1) * safeDistance;
         ctx.save();
-        ctx.translate(targetX, cy);
-        ctx.scale(size, size);
+        ctx.translate(targetX, cy - this.appearance.eyeY);
+        ctx.scale(scaleX, scaleY);
         ctx.translate(-cx, -cy);
         // Size and separation affect every layer together; blinking remains
         // inside each eye, so its aperture and highlight mask cannot diverge.
@@ -545,6 +620,7 @@
     // root bob, torso angle, head size and neck length.
     eyeInCanvas() {
       let { x, y } = this.eye;
+      y -= this.appearance.eyeY;
       const shape = this.bodyShape;
       if (shape?.headNeckAnchors) {
         const anchor = shape.headNeckAnchors;

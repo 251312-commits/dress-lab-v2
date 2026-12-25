@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { createCanvas, Image, loadImage } = require("@napi-rs/canvas");
-const file = name => path.resolve(__dirname, "..", name);
+const file = name => path.resolve(__dirname, "..", name.split("?")[0]);
 const refresh = process.argv.includes("--previews");
 
 class LocalImage extends Image {
@@ -29,6 +29,89 @@ function eyeHeight(eyes) {
     }
   }
   return last - first + 1;
+}
+
+// One eye per thumbnail keeps the difference legible in the three-column grid.
+function writeThumb(eyes, path, iris) {
+  const thumb = createCanvas(180, 144), ctx = thumb.getContext("2d");
+  const part = eyes.eyeParts[0];
+  const center = iris ? part.pupil : part.eyelashes;
+  const scale = iris ? 122 / Math.max(center.w, center.h) : 1;
+  for (const layer of iris ? ["pupil", "highlights"] : ["sclera", "eyelashes"]) {
+    ctx.drawImage(eyes.sprites[layer], 0, 0, part.to, eyes.box.h,
+      90 - center.cx * scale, 72 - center.cy * scale, part.to * scale, eyes.box.h * scale);
+  }
+  fs.writeFileSync(file(path), thumb.toBuffer("image/png"));
+}
+
+async function combinations(face, eyes, canvas, shapes) {
+  const grid = refresh && createCanvas(174 + 230 * shapes.length, 100 + 106 * shapes.length);
+  const g = grid && grid.getContext("2d");
+  if (g) {
+    g.fillStyle = "#FFFDFA";
+    g.fillRect(0, 0, grid.width, grid.height);
+    g.font = 'bold 23px "Noto Sans CJK KR", sans-serif';
+    g.textAlign = "center";
+    g.fillStyle = "#92566C";
+    g.fillText("홍채 모양 →", 83, 41);
+    g.fillText("눈 모양 ↓", 83, 75);
+    g.fillStyle = "#372733";
+    shapes.forEach(({ label }, i) => {
+      g.fillText(label, 279 + i * 230, 60);
+      g.fillText(label, 83, 150 + i * 106);
+    });
+  }
+  await face.reset();
+  for (const [row, frame] of shapes.entries()) {
+    const previousIris = face.getState().irisShape;
+    assert.ok(await face.selectEyeShape(frame.id));
+    assert.equal(face.getState().irisShape, previousIris);
+    const { sclera, eyelashes } = eyes.sprites;
+    const pupils = new Set();
+    for (const [col, iris] of shapes.entries()) {
+      const pair = frame.id + " / " + iris.id;
+      assert.ok(await face.selectIrisShape(iris.id), pair);
+      assert.equal(face.getState().eyeShape, frame.id);
+      assert.equal(face.getState().irisShape, iris.id);
+      assert.equal(eyes.sprites.sclera, sclera);
+      assert.equal(eyes.sprites.eyelashes, eyelashes);
+      eyes.centerGaze();
+      pupils.add(eyes.irisBuffer.toBuffer("image/png").toString("base64"));
+      if (g) {
+        const x = 166 + col * 230, y = 90 + row * 106;
+        g.drawImage(canvas, 129, 698, 400, 180, x, y, 224, 101);
+        if (frame.id === "eyes04" && iris.id === "eyes06") {
+          g.strokeStyle = "#BF427B";
+          g.lineWidth = 4;
+          g.strokeRect(x, y, 224, 101);
+        }
+      }
+      for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
+        eyes.setGaze(dx, dy);
+        assert.equal(eyes.highlightPlacements.length, 2);
+        assert.ok(eyes.highlightPlacements.every(p => p && p.scale > 0), pair);
+      }
+    }
+    assert.equal(pupils.size, shapes.length, frame.id + " must show each iris");
+    assert.ok(face.setState({ eyeSize: 125, eyeWidth: 125, eyeHeight: 125, eyeSpacing: 125, eyeY: -24 }));
+    const state = face.getState();
+    assert.ok(state.eyeWidth * state.eyeSize <= 12500);
+    for (const { sclera, eyelashes } of eyes.eyeParts) {
+      const lowerEdge = Math.max(sclera.y1, eyelashes.y1, eyes.eye.lidBottom - eyes.box.y);
+      const bottom = eyes.box.y + sclera.cy - state.eyeY +
+        (lowerEdge - sclera.cy) * state.eyeHeight * state.eyeSize / 10000;
+      assert.ok(bottom <= 866, frame.id + " exceeded the cheek boundary");
+    }
+    assert.ok(face.setState({ eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0 }));
+  }
+  assert.ok(face.setState({ eyeColor: "#7951BC" }));
+  assert.ok(await face.selectEyeShape("eyes04"));
+  assert.ok(await face.selectIrisShape("eyes06"));
+  assert.equal(face.getState().eyeColor, "#7951BC");
+  assert.notEqual(eyes.sprites.pupil, eyes.sourcePupil);
+  assert.ok(face.setState({ eyeColor: null }));
+  assert.equal(eyes.sprites.pupil, eyes.sourcePupil);
+  if (grid) fs.writeFileSync(file("docs/eye-combinations.png"), grid.toBuffer("image/png"));
 }
 
 async function run() {
@@ -58,7 +141,7 @@ async function run() {
   const silhouettes = new Set();
   const sheet = refresh && createCanvas(3 * 470, Math.ceil(shapes.length / 3) * 320);
   for (const [index, shape] of shapes.entries()) {
-    assert.ok(await face.selectEyeShape(shape.id), shape.id);
+    assert.ok(await face.selectEyeParts(shape.id, shape.id), shape.id);
     assert.equal(face.getState().eyeShape, shape.id);
     assert.ok(face.setState({ eyeSize: 100, eyeSpacing: 100, eyeColor: null }));
     eyes.centerGaze();
@@ -66,11 +149,8 @@ async function run() {
     assert.ok(!silhouettes.has(silhouette), "Duplicate eye silhouette " + shape.id);
     silhouettes.add(silhouette);
     if (refresh) {
-      const thumb = createCanvas(376, 144);
-      const t = thumb.getContext("2d");
-      t.translate(-141, -718);
-      eyes.draw(t);
-      fs.writeFileSync(file(shape.preview), thumb.toBuffer("image/png"));
+      writeThumb(eyes, shape.preview, false);
+      writeThumb(eyes, shape.irisPreview, true);
       const g = sheet.getContext("2d");
       const x = (index % 3) * 470, y = Math.floor(index / 3) * 320;
       g.fillStyle = "#FFFDFC";
@@ -83,8 +163,10 @@ async function run() {
       g.font = 'bold 25px "Noto Sans CJK KR", sans-serif';
       g.fillText(shape.label, x + 235, y + 296);
     }
-    const preview = await loadImage(file(shape.preview));
-    assert.deepEqual([preview.width, preview.height], [376, 144]);
+    for (const path of [shape.preview, shape.irisPreview]) {
+      const preview = await loadImage(file(path));
+      assert.deepEqual([preview.width, preview.height], [180, 144]);
+    }
     assert.ok(face.setState({ eyeColor: "#288888" }));
     assert.notEqual(eyes.sprites.pupil, eyes.sourcePupil);
     for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
@@ -103,9 +185,11 @@ async function run() {
     assert.ok(face.setState({ eyeColor: null }));
     assert.equal(eyes.sprites.pupil, eyes.sourcePupil);
   }
+  await combinations(face, eyes, canvas, shapes);
   assert.ok(await face.reset());
   assert.equal(face.getState().eyeShape, "eyes01");
+  assert.equal(face.getState().irisShape, "eyes01");
   if (refresh) fs.writeFileSync(file("docs/face-options.png"), sheet.toBuffer("image/png"));
-  console.log("PASS:", shapes.length, "eye sets, real layers, previews, tint, gaze, sizing, blink and reset");
+  console.log("PASS:", shapes.length ** 2, "eye/iris pairs, real layers, previews, tint, gaze, sizing, blink and reset");
 }
 run().catch(err => { console.error(err); process.exitCode = 1; });
