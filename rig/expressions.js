@@ -66,10 +66,10 @@
       openLip(w * 0.93, h * 0.9, curve, teeth), amount);
   }
 
-  function drawMouth(c, shape) {
+  function drawMouth(c, shape, lipstick, opacity = 0) {
     const p = typeof shape === "string" ? lipShapes[shape] : shape;
     // Preserve the original neutral doll, down to its asymmetric corners.
-    if (p === lipShapes.smile) {
+    if (p === lipShapes.smile && !opacity) {
       c.save();
       c.beginPath();
       c.moveTo(-26, -6);
@@ -102,7 +102,7 @@
     c.save();
     if (p.pout) {
       c.save();
-      c.globalAlpha *= p.pout;
+      c.globalAlpha *= p.pout * (1 - opacity);
       c.beginPath();
       c.moveTo(-15, -2);
       c.quadraticCurveTo(-8, -10, 0, -5);
@@ -113,12 +113,40 @@
       oval(c, 1, 5, 4, 1.2, "#FFF2EA");
       c.restore();
     }
+    const lowOuter = mix(outer + 4.2, h * 0.32, open);
+    const lowInner = mix(inner + 3.9, bottom, open);
+    if (opacity) {
+      // Follow the same animated upper and lower contours as speech. Keep the
+      // mouth cavity, tongue and teeth in front of the colour.
+      const { shape, color } = lipstick;
+      const thickness = [7, 11, 9][shape] * Math.min(1, w / 18);
+      c.save();
+      c.globalAlpha *= opacity;
+      c.beginPath();
+      c.moveTo(-w, left);
+      c.bezierCurveTo(-edge, outer - wave - 2, -center, inner + wave - thickness * 1.6, 0, middle - thickness * .7);
+      c.bezierCurveTo(center, inner - wave - thickness * 1.6, edge, outer + wave - 2, w, right);
+      c.bezierCurveTo(edge, lowOuter + wave + 6, center, lowInner - wave + thickness, 0, bottom + thickness);
+      c.bezierCurveTo(-center, lowInner + wave + thickness, -edge, lowOuter - wave + 6, -w, left);
+      c.closePath();
+      const tint = c.createLinearGradient(-w, 0, w, 0);
+      tint.addColorStop(0, color + (shape === 0 ? "00" : "BA"));
+      tint.addColorStop(.5, color);
+      tint.addColorStop(1, color + (shape === 0 ? "00" : "BA"));
+      c.fillStyle = tint;
+      c.fill();
+      c.clip();
+      if (shape === 2) {
+        oval(c, -w * .18, bottom + thickness * .44, w * .21, 1.65, "#FFFAEF");
+        oval(c, w * .16, bottom + thickness * .41, 1.6, 1.4, "#FFFAEF");
+        oval(c, w * .19, middle - thickness * .59, w * .12, 1, "#FFE7F4CE");
+      }
+      c.restore();
+    }
     c.beginPath();
     c.moveTo(-w, left);
     c.bezierCurveTo(-edge, outer - wave, -center, inner + wave, 0, middle);
     c.bezierCurveTo(center, inner - wave, edge, outer + wave, w, right);
-    const lowOuter = mix(outer + 4.2, h * 0.32, open);
-    const lowInner = mix(inner + 3.9, bottom, open);
     c.bezierCurveTo(edge, lowOuter + wave, center, lowInner - wave, 0, bottom);
     c.bezierCurveTo(-center, lowInner + wave, -edge, lowOuter - wave, -w, left);
     c.closePath();
@@ -141,7 +169,7 @@
       if (p.teeth > 0) oval(c, 0, -h, w * 1.36, h * p.teeth, "#FFF8F1");
       c.restore();
     }
-    c.globalAlpha *= p.shine;
+    c.globalAlpha *= p.shine * (1 - opacity);
     const y = mix(8 + (middle + 1) * 0.5, bottom + 3, open);
     c.beginPath();
     c.moveTo(-10, y);
@@ -252,8 +280,9 @@
 
   // Local x points toward the nose. Keep the eyebrows and cheeks independent
   // of blinking, while following the animated eye opening and lid height.
-  function drawAccent(c, pose, side, radius) {
-    if (!pose.brow && !pose.blush && !pose.tears && !pose.sweat) return;
+  function drawAccent(c, pose, side, radius, makeup, alpha, width) {
+    if (!makeup && !pose.brow && !pose.blush && !pose.tears && !pose.sweat) return;
+    const art = window.DressLabMakeupArt;
     c.save();
     c.scale(side ? -1 : 1, 1);
     const close = side ? pose.right : pose.left;
@@ -261,12 +290,17 @@
     drawBlush(c, pose.blush, mix(extent + 13, 35, close));
     closedLash(c, close, extent);
     c.save();
-    c.globalAlpha *= pose.brow;
+    if (makeup) {
+      art.paint(c, makeup.glitter, alpha, art.glitter, width, mix(extent, 25, close));
+      if (close > .35) art.paint(c, makeup.liner, alpha * ease((close - .35) / .5), art.wing, -47, 7);
+    }
     c.translate(0, mix(-extent - 16, -36, close));
     const lift = side ? -pose.sweat : pose.sweat;
     const outer = pose.tail + lift * 5;
     const center = pose.arch + lift * 12;
     const inner = pose.tip - lift * 9;
+    if (makeup?.brow) art.paint(c, makeup.brow, alpha, art.brow, outer, center, inner);
+    c.globalAlpha *= pose.brow * (1 - (makeup?.brow ? alpha : 0));
     c.beginPath();
     c.moveTo(-36, outer);
     c.quadraticCurveTo(-3, center - 4, 40, inner);

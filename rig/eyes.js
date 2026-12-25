@@ -400,7 +400,8 @@
         const highlight = alphaBounds(alpha.highlights, from, to, box);
         const eyelashes = alphaBounds(alpha.eyelashes, from, to, box);
         if (!sclera || !pupil || !highlight) throw new Error("눈 파츠의 좌우 알파 영역을 찾을 수 없어");
-        return { from, to, sclera, pupil, highlight, eyelashes: eyelashes || sclera };
+        const outerLid = window.DressLabMakeupArt?.corner(alpha.sclera, box, sclera, from !== 0);
+        return { from, to, sclera, pupil, highlight, eyelashes: eyelashes || sclera, outerLid };
       });
       const eyeMasks = { box, sclera: distanceField(alpha.sclera, box), pupil: distanceField(alpha.pupil, box) };
       return { box, eye, sprites, eyeParts, eyeMasks, faceBounds };
@@ -619,6 +620,8 @@
       const openness = 1 - closed;
       const expression = this.rig.face?.visualExpression;
       const art = window.DressLabExpressions;
+      const cosmetics = window.DressLabMakeupArt;
+      const makeup = this.rig.facialCare?.makeup;
       for (let i = 0; i < this.eyeParts.length; i++) {
         const part = this.eyeParts[i];
         const cx = BOX.x + part.sclera.cx, cy = BOX.y + part.sclera.cy;
@@ -627,6 +630,15 @@
         ctx.translate(targetX, cy - this.appearance.eyeY);
         ctx.scale(scaleX, scaleY);
         const lid = expression ? (i ? expression.right : expression.left) : 0;
+        const alpha = makeup ? this.rig.facialCare.makeupAlpha[i] : 0;
+        if (makeup?.shadow) {
+          ctx.save();
+          ctx.scale(i ? -1 : 1, 1);
+          ctx.rotate(expression?.tilt || 0);
+          cosmetics.paint(ctx, makeup.shadow, alpha, cosmetics.shadow,
+            part.sclera.w, part.sclera.h * (expression?.opening ?? 1) / 2, lid);
+          ctx.restore();
+        }
         if (lid < 0.95) {
           ctx.save();
           if (expression?.tilt) ctx.rotate((i ? -1 : 1) * expression.tilt);
@@ -648,9 +660,11 @@
             ctx.drawImage(layer, part.from, 0, part.to - part.from, BOX.h,
               BOX.x + part.from, BOX.y, part.to - part.from, BOX.h);
           }
+          if (makeup?.liner) cosmetics.paint(ctx, makeup.liner, alpha, cosmetics.liner,
+            part, i, this.sprites.eyelashes, BOX);
           ctx.restore();
         }
-        if (expression) art.drawAccent(ctx, expression, i, part.sclera.h / 2);
+        if (expression) art.drawAccent(ctx, expression, i, part.sclera.h / 2, makeup, alpha, part.sclera.w);
         ctx.restore();
       }
       ctx.restore();
