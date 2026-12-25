@@ -1,11 +1,12 @@
 /* Run with Node and @napi-rs/canvas, like tests/eye-options.cjs.
- * --previews also rebuilds the README sheet from the actual character rig. */
+ * --previews rebuilds the eye and style sheets. --salon-preview renders the
+ * wash and dye examples from the actual character rig. */
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { createCanvas, Image, loadImage } = require("@napi-rs/canvas");
+const { createCanvas, Image, loadImage, Path2D } = require("@napi-rs/canvas");
 const file = name => path.resolve(__dirname, "..", name.split("?")[0]);
 const read = name => fs.readFileSync(file(name));
 const refresh = process.argv.includes("--previews");
@@ -39,7 +40,7 @@ async function run() {
       loaded.push(this.decode());
     }
   }
-  const context = vm.createContext({ window, document, console, Image: LocalImage,
+  const context = vm.createContext({ window, document, console, Path2D, Image: LocalImage,
     localStorage: storage, matchMedia: window.matchMedia, CustomEvent, performance,
     setTimeout, clearTimeout, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
     fetch: async name => ({ ok: true, json: async () => JSON.parse(read(name)) }) });
@@ -71,6 +72,24 @@ async function run() {
     return Buffer.from(rig.ctx.getImageData(100,490,460,200).data);
   }
   const untreated = hairPixels();
+  const salon = process.argv.includes("--salon-preview") && createCanvas(1400, 900);
+  function sample(i, label) {
+    if (!salon) return;
+    rig.render();
+    const ctx = salon.getContext("2d");
+    const x = (i % 5) * 280, y = i < 5 ? 0 : 450;
+    ctx.fillStyle = "#fffdfa";
+    ctx.fillRect(x, y, 280, 450);
+    ctx.fillStyle = (i < 5 ? ["#f6ebe6","#f8eff8","#eef3fe","#e3f3f7","#f9f0e6"] :
+      ["#e9e9f4","#f8ecf7","#f9efdb","#e5f5f1","#fce7ed"])[i % 5];
+    ctx.fillRect(x + 4, y + 4, 272, 374);
+    ctx.drawImage(canvas, 9, 351, 640, 880, x + 4, y + 4, 272, 374);
+    ctx.font = 'bold 24px "Noto Sans CJK KR", sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#493a44";
+    ctx.fillText(label, x + 140, y + 423);
+  }
+  sample(0, "케어 전");
   const emit = (name, detail) => window.dispatchEvent(new CustomEvent("dresslab:" + name, { detail }));
   const pointer = (type, x, y) => events.dispatchEvent(Object.assign(new Event(type),
     { clientX: 58 + x / 2, clientY: -77 + y / 2, pointerId: 1, isPrimary: true, button: 0 }));
@@ -81,6 +100,7 @@ async function run() {
   };
   assert.equal(hair.styles.length, 5);
   assert.equal(hair.selectStyle("buns"), false);
+  assert.equal(hair.setColor("#abcdef"), false);
   assert.equal(state().overallProgress, 0);
   stroke([[325,800],[330,850]]);
   assert.equal(state().overallProgress, 0, "face is not hair");
@@ -102,6 +122,13 @@ async function run() {
   assert.ok(facial.setCustomer("temporary-customer"));
   assert.equal(state().overallProgress, partial);
   assert.ok(foam.equals(hairPixels()));
+  assert.equal(state().appearance, "bedhead");
+  for (let i = 0; i < 20 && state().appearance === "bedhead"; i++) {
+    emit("hair-tool-key", { tool: "shampoo" });
+  }
+  assert.equal(state().step, 0, "whole foam appears before shampoo finishes");
+  assert.equal(state().appearance, "foam");
+  assert.ok(state().overallProgress * 3 >= .55);
   const sweep = [[133,851],[111,707],[178,580],[280,520],[403,525],[495,573],
     [530,715],[521,858],[515,655],[398,623],[291,640],[161,654]];
   for (const step of [0,1]) {
@@ -110,12 +137,24 @@ async function run() {
     assert.ok(!untreated.equals(effects) && !foam.equals(effects));
     assert.equal(state().step, step+1);
     assert.equal(state().style, null);
+    assert.equal(state().appearance, step ? "wet" : "foam");
+    if (step === 0) {
+      sample(1, "샴푸");
+      stroke([[125,830],[117,700],[177,580],[285,510]]);
+      assert.equal(state().step, 1);
+      assert.ok(!effects.equals(hairPixels()), "rinse exposes wet locks");
+      sample(2, "헹구는 중");
+    } else sample(3, "젖은 머리");
   }
   for (let i = 0; i < 25 && state().phase !== "style"; i++) {
     emit("hair-tool-key", { tool: "dryer" });
   }
   assert.equal(state().overallProgress, 1);
   assert.equal(state().style, "bob");
+  sample(4, "드라이 완료");
+  assert.equal(hair.setColor("tomato"), false);
+  assert.equal(hair.setColor("#abc"), false);
+  assert.equal(state().color, null);
   assert.equal(facial.getState().overallProgress, 0);
   if (refresh) {
     const samples = [
@@ -164,30 +203,87 @@ async function run() {
     draw.font = 'bold 28px "Noto Sans CJK KR", sans-serif';
     draw.textAlign = "center";
     draw.fillText(style.label, 300*i + 150, 457);
+    const spot = (x, y) => Buffer.from(rig.ctx.getImageData(x, y, 5, 5).data);
+    const [sx, sy] = [[502,628], [181,517], [330,810], [330,800], [99,997]][i];
+    const ornament = spot(sx, sy), skin = spot(328, 849), original = hairPixels();
+    const [name, color] = hair.colors[[0,5,2,6,4][i]];
+    assert.ok(hair.setColor(color));
+    assert.ok(!original.equals(hairPixels()), "each style takes dye");
+    assert.ok(ornament.equals(spot(sx, sy)), "preserve pins, ribbons and face");
+    assert.ok(skin.equals(spot(328, 849)), "skin does not take dye");
+    sample(5+i, name + " · " + style.label);
+    assert.ok(hair.setColor(null));
+    assert.ok(original.equals(hairPixels()), "restore the exact natural shade");
   }
   assert.equal(renders.size, 5);
+  if (salon) {
+    fs.mkdirSync(file("docs"), {recursive:true});
+    fs.writeFileSync(file("docs/hair-salon.png"), salon.toBuffer("image/png"));
+  }
   if (refresh) {
     fs.mkdirSync(file("docs"), {recursive:true});
     fs.writeFileSync(file("docs/hair-styles.png"), sheet.toBuffer("image/png"));
   }
+  assert.ok(hair.setColor("#4567AF"));
+  assert.ok(hair.selectStyle("hime"));
+  assert.equal(state().color, "#4567af");
+  assert.ok(hair.selectStyle("braids"));
+  const dyed = hairPixels();
+  emit("care-tab-change", { tab: "hair" });
+  assert.equal(state().phase, "style", "tapping the same tab stays unlocked");
   window.DressLabCareRoom.currentTab = "facial";
   emit("care-tab-change", { tab: "facial" });
   rig.render();
   assert.equal(facial.active, true);
+  assert.equal(state().phase, "brush");
   assert.equal(hair.selectStyle("bob"), false);
   assert.ok(rig.ctx.getImageData(329,555,1,1).data[0] > 235);
   window.DressLabRooms.current = "dress";
   emit("room-change", {room:"dress"});
   rig.render();
   assert.equal(state().style, "braids");
+  assert.ok(dyed.equals(hairPixels()));
   assert.ok(rig.ctx.getImageData(329,555,1,1).data[0] < 235);
   facial.setCustomer("second");
   assert.equal(state().style, null);
+  assert.equal(state().color, null);
   facial.setCustomer("temporary-customer");
   assert.equal(state().style, "braids");
   window.DressLabRooms.current = "care";
   window.DressLabCareRoom.currentTab = "hair";
   emit("room-change", {room:"care"});
+  rig.render();
+  assert.equal(state().selectedTool, "brush");
+  assert.equal(state().color, "#4567af");
+  assert.equal(hair.selectStyle("bob"), false);
+  assert.equal(hair.setColor(null), false);
+  stroke([[320,525]]);
+  stroke([[320,745],[320,864]]);
+  stroke([[250,590],[430,590]]);
+  stroke([[320,630],[320,480]]);
+  assert.equal(state().overallProgress, 0, "taps, face, horizontal and upward strokes do not count");
+  stroke([[310,490],[310,653]]);
+  assert.equal(state().overallProgress, .5);
+  facial.setCustomer("second");
+  facial.setCustomer("temporary-customer");
+  assert.equal(state().overallProgress, .5, "save a partial brushing");
+  stroke([[296,492],[296,636]]);
+  assert.equal(state().phase, "style");
+  assert.ok(dyed.equals(hairPixels()));
+  window.DressLabRooms.current = "dress";
+  emit("room-change", {room:"dress"});
+  window.DressLabRooms.current = "care";
+  emit("room-change", {room:"care"});
+  assert.equal(state().phase, "brush");
+  emit("hair-tool-key", {tool:"brush"});
+  emit("hair-tool-key", {tool:"brush"});
+  assert.equal(state().phase, "style");
+  saved.set("dresslab-v2:hair-care:v1:old", JSON.stringify({step:3,style:"waves"}));
+  facial.setCustomer("old");
+  assert.equal(state().color, null);
+  assert.equal(state().phase, "brush");
+  assert.equal(state().style, "waves");
+  facial.setCustomer("temporary-customer");
   for (const [head,neck] of [[70,78],[113,127]]) {
     shape.setShape({head,neck});
     rig.setFrame({torso:3}, {x:5,y:-7,scaleX:1.02,scaleY:.98});
@@ -213,6 +309,6 @@ async function run() {
     assert.ok(state().overallProgress > 0);
     facial.setCustomer("temporary-customer");
   }
-  console.log("PASS: hair coverage, gated steps, keyboard, 5 styles, wardrobe, facial care and per-customer saves");
+  console.log("PASS: wash sprites, brushing on return, five styles, dye, accessories, keyboard, wardrobe and saved customers");
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });
