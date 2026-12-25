@@ -6,7 +6,8 @@
 (() => {
   "use strict";
 
-  const { expressions, mouths, drawMouth } = window.DressLabExpressions;
+  const { expressions, mouths, drawMouth, styles, lipShapes, speechLip,
+    blend, ease } = window.DressLabExpressions;
   const findExpression = id => expressions.find(item => item.id === id);
   const DEFAULTS = Object.freeze({
     eyeSize: 100, eyeWidth: 100, eyeHeight: 100, eyeSpacing: 100, eyeY: 0,
@@ -35,6 +36,15 @@
       this.disposed = false;
       this.speech = new window.DressLabSpeech(this);
       this.reaction = null;
+      this.reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+      this.expressionGoal = this.visualExpression = styles[DEFAULTS.expression];
+      this.lipGoal = DEFAULTS.mouthShape;
+      this.visualMouth = lipShapes[this.lipGoal];
+      this.paintFrame = null;
+      this.onPaint = () => {
+        this.paintFrame = null;
+        if (!this.disposed) this.rig.render();
+      };
       this.onRoomChange = () => this.clearPerformance();
       this.onHide = () => { if (document.hidden) this.clearPerformance(); };
       window.addEventListener("dresslab:room-change", this.onRoomChange);
@@ -51,6 +61,62 @@
     }
 
     get speaking() { return this.speech.active; }
+
+    // Resolve the pose just once per head paint. Both eyes and the mouth see
+    // the same time, including when idle motion or speech owns the frame loop.
+    updateVisuals(now) {
+      const preset = this.currentExpression;
+      const target = styles[preset.id];
+      const lip = this.speech.pose ? "speech" : this.reaction?.mouth || this.state.mouthShape;
+      const mouth = lip === "speech" ? speechLip(this.speech.pose) : lipShapes[lip];
+      const snap = this.settling || this.reducedMotion?.matches || document.hidden;
+      if (snap) {
+        this.faceShift = this.lipShift = null;
+      } else {
+        // Interruptions start at the actual last drawn pose, not either preset.
+        if (target !== this.expressionGoal) {
+          const duration = preset.id === "surprised" ? 210 : preset.id === "sad" ? 340 : 280;
+          this.faceShift = { from: this.visualExpression, start: now, duration };
+        }
+        if (lip !== this.lipGoal) {
+          const duration = lip === "speech" ? 60 : this.lipGoal === "speech" ? 135 : 195;
+          this.lipShift = { from: this.visualMouth, start: now, duration };
+        }
+      }
+      this.expressionGoal = target;
+      this.lipGoal = lip;
+      this.visualExpression = target;
+      this.visualMouth = mouth;
+      if (this.faceShift) {
+        const { from, start, duration } = this.faceShift;
+        const t = (now - start) / duration;
+        if (t >= 1) this.faceShift = null;
+        else {
+          const pose = blend(from, target, ease(t / 0.86));
+          // Lids lead. Cheek colour and moisture settle a little later.
+          for (const key of ["left", "right", "blush", "tears", "sweat"]) {
+            const lid = key === "left" || key === "right";
+            const weight = lid ? ease(t / 0.76) : ease((t - 0.09) / 0.91);
+            pose[key] = from[key] + (target[key] - from[key]) * weight;
+          }
+          this.visualExpression = pose;
+        }
+      }
+      if (this.lipShift) {
+        const { from, start, duration } = this.lipShift;
+        const t = (now - start) / duration;
+        if (t >= 1) this.lipShift = null;
+        else this.visualMouth = t <= 0 ? from : blend(from, mouth, ease(t));
+      }
+      const needsPaint = (this.faceShift || this.lipShift) &&
+        !this.speaking && !this.eyes?.motion?.enabled;
+      if (needsPaint && this.paintFrame === null) {
+        this.paintFrame = requestAnimationFrame(this.onPaint);
+      } else if (!needsPaint && this.paintFrame !== null) {
+        cancelAnimationFrame(this.paintFrame);
+        this.paintFrame = null;
+      }
+    }
 
     speak(text, { expression = null, speed = 1 } = {}) {
       const preset = expression === null ? null : findExpression(expression);
@@ -79,9 +145,12 @@
       this.rig.render();
     }
 
-    clearPerformance() {
+    clearPerformance(settle = true) {
+      this.settling = settle;
       this.stopReaction();
       this.stopSpeaking();
+      if (settle && (this.faceShift || this.lipShift)) this.rig.render();
+      this.settling = false;
     }
 
     get eyeShapes() {
@@ -146,7 +215,7 @@
       }
       if (Object.keys(eyesPatch).length &&
           (!this.eyesAvailable || !this.eyes.setAppearance(eyesPatch))) return false;
-      if (Object.hasOwn(patch, "expression") || Object.hasOwn(patch, "mouthShape")) this.clearPerformance();
+      if (Object.hasOwn(patch, "expression") || Object.hasOwn(patch, "mouthShape")) this.clearPerformance(false);
       this.state = next;
       this.syncEyes(); // The eye renderer may enforce a safe gap for a wide shape.
       this.rig.render();
@@ -198,6 +267,7 @@
 
     draw(ctx) {
       if (this.disposed) return;
+      this.updateVisuals(performance.now());
       ctx.save();
       const shape = this.bodyShape;
       if (shape?.headNeckAnchors) {
@@ -236,7 +306,7 @@
       ctx.save();
       ctx.translate(328.6, 888);
       ctx.scale(this.state.mouthSize / 100, this.state.mouthSize / 100);
-      drawMouth(ctx, this.reaction?.mouth || this.state.mouthShape, this.speech.pose);
+      drawMouth(ctx, this.visualMouth);
       ctx.restore();
       ctx.restore();
     }

@@ -29,7 +29,8 @@ async function run() {
     }
   };
   const window = new EventTarget(), document = new EventTarget();
-  window.matchMedia = () => ({ matches: true });
+  const media = { matches: true };
+  window.matchMedia = () => media;
   document.createElement = () => createCanvas(1, 1);
   const context = vm.createContext({
     window, document, console, CustomEvent, Image: LocalImage, performance: { now: () => now },
@@ -127,6 +128,54 @@ async function run() {
   assert.equal(face.stopSpeaking(), false);
   assert.equal(pixels(130, 710, 399, 213), original);
   assert.deepEqual(face.getState(), selected);
+  assert.equal(frames.size, 0, "reduced motion should skip transitions");
+
+  media.matches = false;
+  const portrait = () => pixels(130, 710, 399, 213);
+  face.setState({ expression: "happy" });
+  assert.ok(portrait() === original, "first frame must retain the previous pose");
+  assert.equal(frames.size, 1);
+  advance(95);
+  const middle = portrait();
+  assert.ok(middle !== original);
+  assert.ok(face.visualExpression.left > 0 && face.visualExpression.left < 1);
+  assert.ok(face.visualMouth.h > 0 && face.visualMouth.h < art.lipShapes.laugh.h);
+  face.setState({ expression: "wink" });
+  assert.ok(portrait() === middle, "interruptions must start from the displayed frame");
+  advance(300);
+  assert.equal(face.visualExpression.left, 1);
+  assert.equal(face.visualExpression.right, 0);
+  assert.equal(frames.size, 0);
+  const resting = portrait();
+
+  // Speech owns the frame loop until it finishes. A reaction can still change
+  // the eyes while the lip follows the current syllable.
+  face.speak("아, 정말 예쁜데!", { expression: "surprised" });
+  advance(90);
+  assert.equal(frames.size, 1);
+  const talking = portrait();
+  face.react("sad", 400);
+  assert.ok(portrait() === talking);
+  advance(175);
+  assert.ok(face.visualExpression.tears > 0 && face.visualExpression.tears < 1);
+  assert.deepEqual(face.visualMouth, art.speechLip(face.speech.pose));
+  advance(250);
+  assert.equal(face.currentExpression.id, "surprised");
+  advance(240);
+  assert.equal(face.visualExpression, art.styles.surprised);
+  advance(face.speech.timeline.duration);
+  assert.equal(face.speaking, false);
+  assert.equal(frames.size, 1, "animate back to the selected face after speech");
+  advance(300);
+  assert.ok(portrait() === resting);
+  assert.equal(frames.size + timers.size, 0);
+
+  face.setState({ expression: "sad" });
+  advance(90);
+  window.dispatchEvent(new Event("dresslab:room-change"));
+  assert.equal(face.visualExpression, art.styles.sad);
+  assert.equal(frames.size, 0);
+  media.matches = true;
   for (const type of ["room", "hide", "reset", "dispose"]) {
     face.speak("안녕하세요!");
     face.react("sad");
@@ -145,6 +194,6 @@ async function run() {
     assert.equal(frames.size + timers.size, 0);
     assert.ok(!face.speaking && !face.reaction);
   }
-  console.log("PASS: 9 expressions and mouths, Korean speech, reaction overlap, cancellation, restore, reset and teardown");
+  console.log("PASS: 9 expressions and mouths, interrupted transitions, Korean speech, reactions, reduced motion and cleanup");
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

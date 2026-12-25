@@ -566,6 +566,30 @@
       glint.globalCompositeOperation = "source-over";
     }
 
+    // The closing lid narrows the visible portion of the iris. Sample a
+    // corresponding strip of the original gaze layers before the lid scale,
+    // then clip to the actual white of this eye (including custom shapes).
+    irisBehindLid(part, lid) {
+      const { w, h } = this.box;
+      const buffer = this.lidBuffer ??= document.createElement("canvas");
+      if (buffer.width !== w || buffer.height !== h) {
+        buffer.width = w;
+        buffer.height = h;
+      }
+      const ctx = buffer.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+      const width = part.to - part.from;
+      const top = (part.sclera.cy + 4) * lid;
+      for (const layer of [this.irisBuffer, this.highlightBuffer]) {
+        ctx.drawImage(layer, part.from, top, width, h * (1 - lid),
+          part.from, 0, width, h);
+      }
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(this.sprites.sclera, 0, 0);
+      ctx.globalCompositeOperation = "source-over";
+      return buffer;
+    }
+
     draw(ctx) {
       if (!this.sprites) return;
       const BOX = this.box, EYE = this.eye;
@@ -593,7 +617,7 @@
       const safeDistance = halfDistance * spacing;
       const closed = clamp(this.blinkValue, -0.12, BLINK_DEPTH);
       const openness = 1 - closed;
-      const expression = this.rig.face?.currentExpression;
+      const expression = this.rig.face?.visualExpression;
       const art = window.DressLabExpressions;
       for (let i = 0; i < this.eyeParts.length; i++) {
         const part = this.eyeParts[i];
@@ -602,27 +626,30 @@
         ctx.save();
         ctx.translate(targetX, cy - this.appearance.eyeY);
         ctx.scale(scaleX, scaleY);
-        // Expression accents follow both sizing controls but do not blink.
-        if (expression && art.isClosed(expression, i)) {
-          art.drawAccent(ctx, expression, i, part.sclera.h / 2);
+        const lid = expression ? (i ? expression.right : expression.left) : 0;
+        if (lid < 0.95) {
+          ctx.save();
+          if (expression?.tilt) ctx.rotate((i ? -1 : 1) * expression.tilt);
+          if (lid > 0) {
+            // A smile closes around the centre. A normal blink still hinges
+            // at the lower lid, and cannot re-open an eye during a wink.
+            ctx.translate(0, 4 * lid);
+            ctx.globalAlpha *= 1 - art.ease((lid - 0.74) / 0.21);
+          }
+          ctx.scale(1, (expression?.opening ?? 1) * (1 - lid));
+          ctx.translate(-cx, -cy);
+          ctx.translate(cx, EYE.lidBottom);
+          ctx.scale(1 + Math.max(0, closed) * 0.015, openness);
+          ctx.translate(-cx, -EYE.lidBottom);
+          const layers = lid > 0
+            ? [this.sprites.sclera, this.irisBehindLid(part, lid), this.sprites.eyelashes]
+            : [this.sprites.sclera, this.irisBuffer, this.highlightBuffer, this.sprites.eyelashes];
+          for (const layer of layers) {
+            ctx.drawImage(layer, part.from, 0, part.to - part.from, BOX.h,
+              BOX.x + part.from, BOX.y, part.to - part.from, BOX.h);
+          }
           ctx.restore();
-          continue;
         }
-        ctx.save();
-        if (expression?.tilt) ctx.rotate((i ? -1 : 1) * expression.tilt);
-        if (expression?.opening) ctx.scale(1, expression.opening);
-        ctx.translate(-cx, -cy);
-        // Size and separation affect every layer together; blinking remains
-        // inside each eye, so its aperture and highlight mask cannot diverge.
-        ctx.translate(cx, EYE.lidBottom);
-        ctx.scale(1 + Math.max(0, closed) * 0.015, openness);
-        ctx.translate(-cx, -EYE.lidBottom);
-        for (const layer of [this.sprites.sclera, this.irisBuffer,
-          this.highlightBuffer, this.sprites.eyelashes]) {
-          ctx.drawImage(layer, part.from, 0, part.to - part.from, BOX.h,
-            BOX.x + part.from, BOX.y, part.to - part.from, BOX.h);
-        }
-        ctx.restore();
         if (expression) art.drawAccent(ctx, expression, i, part.sclera.h / 2);
         ctx.restore();
       }
