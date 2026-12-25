@@ -139,37 +139,50 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      // A small curved nose, using the base doll's warm rose linework.
+      // Tiny cel-shaded tip. Leave the bridge open between the eyes.
       ctx.save();
       ctx.translate(328.6, 855);
       ctx.scale(this.state.noseSize / 100, this.state.noseSize / 100);
       ctx.beginPath();
-      ctx.moveTo(1, -12);
-      ctx.quadraticCurveTo(-1, -5, -5, 0);
-      ctx.quadraticCurveTo(-8, 6, -1, 6);
-      ctx.quadraticCurveTo(3, 7, 7, 3);
-      ctx.strokeStyle = "#B27880";
-      ctx.lineWidth = 2.6;
+      ctx.moveTo(2, -6);
+      ctx.quadraticCurveTo(5, 0, 2, 4);
+      ctx.quadraticCurveTo(-2, 7, -6, 2);
+      ctx.closePath();
+      ctx.fillStyle = "#E69998";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-5, 2);
+      ctx.quadraticCurveTo(-3, 5, 0.5, 4);
+      ctx.strokeStyle = "#A25A62";
+      ctx.lineWidth = 2.7;
       ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(1.5, -3, 2.8, 1.7, -0.38, 0, Math.PI * 2);
+      ctx.fillStyle = "#FFFDFC";
+      ctx.fill();
       ctx.restore();
 
-      // Independent lips keep their shape during eye movement and blinking.
+      // A tapered, upturned smile and a short reflected light below it.
       ctx.save();
       ctx.translate(328.6, 888);
       ctx.scale(this.state.mouthSize / 100, this.state.mouthSize / 100);
       ctx.beginPath();
-      ctx.moveTo(-25, -1);
-      ctx.quadraticCurveTo(-11, -8, 0, -3);
-      ctx.quadraticCurveTo(11, -8, 25, -1);
-      ctx.quadraticCurveTo(12, 10, 0, 10);
-      ctx.quadraticCurveTo(-12, 10, -25, -1);
-      ctx.fillStyle = "#D498A1";
+      ctx.moveTo(-26, -6);
+      ctx.bezierCurveTo(-11, 4, 8, 5, 26, -7);
+      ctx.bezierCurveTo(18, 9, -16, 10, -26, -6);
+      ctx.fillStyle = "#793B4A";
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(-25, -1);
-      ctx.quadraticCurveTo(0, 4, 25, -1);
-      ctx.strokeStyle = "#9E616C";
-      ctx.lineWidth = 2.4;
+      ctx.moveTo(-10, 10);
+      ctx.quadraticCurveTo(1, 12, 12, 8.5);
+      ctx.quadraticCurveTo(1, 17, -10, 10);
+      ctx.fillStyle = "#E19B9D";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-3, 10);
+      ctx.lineTo(3, 9.7);
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "#FFFBF9";
       ctx.stroke();
       ctx.restore();
       ctx.restore();

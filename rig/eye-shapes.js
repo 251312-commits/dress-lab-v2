@@ -1,33 +1,36 @@
-/* Dress Lab V2 — image-based eye shape catalog.
- *
- * To add an option, append an entry below with a unique stable id and label.
- * All four transparent PNGs must use the full 1206 × 2622 base artboard;
- * never crop or rescale the exported files. The renderer crops `box` only
- * after loading. `box` encloses both eyes including lashes and highlights.
- * `eye.x` divides the left/right halves; `eye.y` is the gaze origin,
- * `lidBottom` the blink hinge, and maxX/maxY the iris travel in source pixels.
- * `faceBounds` limits horizontal placement so large/wide eyes stay on the head.
- * `defaultColor` is only the UI swatch for the unmodified iris artwork.
- * An optional `preview` image can be supplied for a future thumbnail picker.
- * Register actual artwork only: the game does not show unimplemented options.
- */
+/* Both eyes are registered on the 1206 × 2622 artboard. The crop is only
+ * used by the renderer. Thumbnails show the masked iris at neutral gaze. */
 (() => {
   "use strict";
 
-  window.DressLabEyeShapes = [
-    {
-      id: "eyes01",
-      label: "기본",
-      defaultColor: "#9F2C3E",
-      faceBounds: { left: 135, right: 523 },
-      box: { x: 146, y: 729, w: 368, h: 130 },
-      eye: { x: 329, y: 796, lidBottom: 844, maxX: 19, maxY: 14 },
+  function shape(number, label, defaultColor, y, lidBottom, maxX, maxY, left) {
+    const stem = "./assets/eyes/Eyes" + number;
+    // Lower lashes need extra room where the cheeks curve inward.
+    return {
+      id: "eyes" + number,
+      label,
+      defaultColor,
+      faceBounds: { left, right: 2 * 329 - left },
+      box: number === "01"
+        ? { x: 146, y: 729, w: 368, h: 130 }
+        : { x: 141, y: 718, w: 376, h: 144 },
+      eye: { x: 329, y, lidBottom, maxX, maxY },
+      preview: stem + "_Preview.png",
       sources: {
-        sclera: "./assets/eyes/Eyes01_Sclera.PNG",
-        pupil: "./assets/eyes/Eyes01_Pupil.PNG",
-        highlights: "./assets/eyes/Eyes01_Highlights.PNG",
-        eyelashes: "./assets/eyes/Eyes01_Eyelashes.PNG"
+        sclera: stem + "_Sclera.PNG",
+        pupil: stem + "_Pupil.PNG",
+        highlights: stem + "_Highlights.PNG",
+        eyelashes: stem + "_Eyelashes.PNG"
       }
-    }
+    };
+  }
+
+  window.DressLabEyeShapes = [
+    shape("01", "기본", "#9F2C3E", 796, 844, 19, 14, 135),
+    shape("02", "동그란 눈", "#2678D9", 796, 845, 17, 14, 146),
+    shape("03", "고양이눈", "#40A452", 795, 829, 19, 10, 139),
+    shape("04", "강아지눈", "#B96833", 797, 838, 17, 12, 146),
+    shape("05", "나른한 눈", "#9152BD", 801, 827, 18, 7, 139),
+    shape("06", "별빛눈", "#E24D89", 795, 844, 16, 13, 146)
   ];
 })();

@@ -10,7 +10,9 @@
 
 ## 눈 모양 추가
 
-현재는 실제 그림이 있는 **기본** 한 가지가 표시된다. 새 모양은 다음 이미지 네 장과 카탈로그 항목 하나로 등록한다. 선택 UI는 카탈로그에 맞춰 자동으로 늘어난다.
+기본, 동그란 눈, 고양이눈, 강아지눈, 나른한 눈, 별빛눈을 선택할 수 있다. 새 눈은 아래 순서로 등록한다.
+
+![게임 렌더러로 그린 눈 모양 6종](face-options.png)
 
 ### 1. 같은 캔버스로 네 장 내보내기
 
@@ -18,33 +20,23 @@
 
 | 파일 예시 | 내용 |
 | --- | --- |
-| `Eyes02_Eyelashes.PNG` | 양쪽 눈 외곽선·속눈썹 |
-| `Eyes02_Sclera.PNG` | 양쪽 흰자, 홍채가 보일 수 있는 영역 |
-| `Eyes02_Pupil.PNG` | 양쪽 홍채와 동공 |
-| `Eyes02_Highlights.PNG` | 양쪽 하이라이트 |
+| `Eyes07_Eyelashes.PNG` | 양쪽 눈 외곽선·속눈썹 |
+| `Eyes07_Sclera.PNG` | 양쪽 흰자, 홍채가 보일 수 있는 영역 |
+| `Eyes07_Pupil.PNG` | 양쪽 홍채와 동공 |
+| `Eyes07_Highlights.PNG` | 양쪽 하이라이트 |
 
 기존 눈의 크기와 위치를 기준으로 작업하면 좌표 설정을 재사용하기 쉽다. 각 파일에는 해당 파츠만 담는다. 그림은 `assets/eyes/`에 넣는다. `files/`는 전달용이며, 카탈로그는 실제 사용할 파일 경로를 가리켜야 한다.
 
 ### 2. 카탈로그에 등록
 
-`rig/eye-shapes.js`의 `window.DressLabEyeShapes` 배열에 항목을 추가한다. 기존 `eyes01`은 남겨 둔다. 아래 예시는 파일을 준비한 뒤 등록할 형식이다. 파일 없이 미리 추가하면 해당 옵션을 선택했을 때 로딩에 실패한다.
+`rig/eye-shapes.js`의 `window.DressLabEyeShapes` 배열에 항목을 추가한다. 기존 `eyes01`은 남겨 둔다. 예를 들어 다음과 같이 일곱 번째 모양을 등록한다. 실제 PNG에 맞춰 수치를 조절한다.
 
 ```js
-{
-  id: "eyes02",                 // 다른 항목과 겹치지 않는 고유 ID
-  label: "눈 모양 2",           // 선택 버튼에 표시할 이름
-  defaultColor: "#9F2C3E",      // 원본 홍채의 대표 색
-  box: { x: 146, y: 729, w: 368, h: 130 },
-  eye: { x: 329, y: 796, lidBottom: 844, maxX: 19, maxY: 14 },
-  faceBounds: { left: 135, right: 523 },
-  sources: {
-    sclera: "./assets/eyes/Eyes02_Sclera.PNG",
-    pupil: "./assets/eyes/Eyes02_Pupil.PNG",
-    highlights: "./assets/eyes/Eyes02_Highlights.PNG",
-    eyelashes: "./assets/eyes/Eyes02_Eyelashes.PNG"
-  }
-}
+// 번호, 이름, 대표색, 시선 중심 y, 깜박임 기준 y, 좌우 이동량, 상하 이동량, 왼쪽 경계
+shape("07", "새 눈", "#9F2C3E", 796, 844, 17, 14, 146)
 ```
+
+선택창에는 게임에서 정면을 바라볼 때의 모습을 사용한다. 네 파츠와 카탈로그를 추가한 뒤 `@napi-rs/canvas`가 설치된 환경에서 `node tests/eye-options.cjs --previews`를 실행한다. 미리보기 PNG와 이 문서의 비교 이미지가 갱신된다. 한글 라벨에는 Noto Sans CJK KR을 사용한다.
 
 ### 3. 그림 크기가 달라지면 좌표 확인
 
@@ -57,13 +49,13 @@
 | `eye.maxX`, `eye.maxY` | 홍채의 좌우·상하 최대 이동량. 흰자 영역에 맞춰 조정한다. |
 | `faceBounds` | 눈 외곽을 배치할 얼굴의 가로 범위. 눈 크기와 함께 미간 간격의 안전한 한계를 계산한다. |
 | `defaultColor` | 원본 눈 상태에서 색상환에 보여 줄 대표색. 원본 PNG에 이 색을 덮어씌우지는 않는다. |
-| `preview` | 선택 사항. 별도 미리보기 이미지 경로. 생략하면 네 파츠를 합성해 버튼에 표시한다. |
+| `preview` | `Eyes07_Preview.png`처럼 버튼용 이미지 경로를 지정한다. 미리보기는 376 × 144px이며 홍채가 흰자 밖으로 나오지 않게 합성한다. |
 
 새 모양은 네 파츠가 모두 정상적으로 준비된 후 한 번에 교체된다. 파일 경로·캔버스 크기·좌표가 잘못되면 기존 눈을 유지하고 오류를 표시한다. 빠르게 여러 모양을 선택했을 때는 가장 마지막 요청만 적용한다. 새 모양에도 기존의 깜박임·시선 추적·머리 크기·목 길이 변환이 적용된다.
 
 ## 코와 입
 
-기본 코와 입은 `rig/face.js`에서 그리는 독립적인 벡터 파츠이다. 원본 Head PNG를 수정하지 않으며, 얼굴과 함께 움직이고 눈 깜박임의 영향을 받지 않는다. 코 중심은 `(328.6, 855)`, 입 중심은 `(328.6, 888)`이다. 케어 제품은 코·입 위에 표시된다.
+코끝은 작은 셀 음영과 흰 빛점으로, 입은 양 끝이 올라간 곡선과 짧은 아랫입술 반사광으로 표현한다. 코와 입은 `rig/face.js`에서 그리는 독립적인 벡터 파츠이다. 원본 Head PNG를 수정하지 않으며, 얼굴과 함께 움직이고 눈 깜박임의 영향을 받지 않는다. 코 중심은 `(328.6, 855)`, 입 중심은 `(328.6, 888)`이다. 케어 제품은 코·입 위에 표시된다.
 
 ## 개발용 API와 확인
 
@@ -81,6 +73,7 @@ await dressLabFace.reset();
 ```sh
 node tests/eyes-smoke.cjs
 node tests/face-customization.cjs
+node tests/eye-options.cjs  # @napi-rs/canvas 필요
 node tests/facial-care-smoke.cjs
 ```
 
