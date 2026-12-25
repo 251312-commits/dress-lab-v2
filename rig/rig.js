@@ -148,6 +148,7 @@
 
       ctx.save();
       this.applyRootTransform(ctx);
+      let headTransform;
       let elbowCapsDrawn = false;
       let kneeCapsDrawn = false;
       for (const { filename, image, x = 0, y = 0 } of this.layers) {
@@ -181,11 +182,19 @@
         // Paint eyes above the head in the same root + torso coordinate space.
         // The eye controller also applies the jaw-anchored head-size transform.
         if (filename === "01-Head.PNG" && this.eyes) this.eyes.draw(ctx);
+        if (filename === "01-Head.PNG" && this.hair) headTransform = ctx.getTransform();
         ctx.restore();
       }
       // Draw equipped clothing within the same root bounce/translation space.
       // Clothing owns its material pixels, separate from skin-tone recoloring.
       if (this.wardrobe) this.wardrobe.draw(ctx);
+      // Keep long strands in front of collars while following the head joint.
+      if (headTransform) {
+        ctx.save();
+        ctx.setTransform(headTransform);
+        this.hair.draw(ctx);
+        ctx.restore();
+      }
       ctx.restore();
 
       // Full.PNG is never part of the character. It can only be shown in debug mode.

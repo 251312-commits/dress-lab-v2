@@ -461,3 +461,97 @@
 }
 [data-care-tool="peach"] .ui-makeup-swatch { --swatch: #e6a17e; }
 [data-care-tool="berry"] .ui-makeup-swatch { --swatch: #b76c9b; }
+
+/* Hair uses a slightly wider portrait crop so buns and long ends fit together. */
+#artboard[data-room="care"][data-care-tab="hair"] #character {
+  transform: var(--hair-camera, translate(0, -7%) scale(1.83));
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="care"] .ui-care-tabs { top: 106px; }
+.ui-hair-hint {
+  position: absolute;
+  top: 360px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 42px;
+  font-weight: 600;
+  color: #604c46;
+  letter-spacing: -.035em;
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="care"] .ui-care-tools,
+.ui-care-room[data-care-tab="hair"][data-hair-phase="care"] .ui-care-tool {
+  touch-action: none;
+}
+.ui-care-room[data-care-tab="hair"] .ui-care-tool:disabled {
+  opacity: .45;
+  filter: saturate(.55);
+  cursor: default;
+}
+.ui-care-room[data-care-tab="hair"] .ui-care-tool[aria-pressed="true"] .ui-care-tool__label {
+  color: #326858;
+  font-weight: 800;
+}
+.ui-hair-cursor { transform: translate(-19%, -23%) rotate(8deg); }
+.ui-hair-cursor[data-tool="rinse"] { transform: translate(-12%, -50%) rotate(14deg); }
+.ui-hair-cursor[data-tool="dryer"] { transform: translate(-5%, -30%) rotate(-12deg); }
+
+/* All five silhouettes fit in one row. The active style has a check and a tint. */
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-shelf {
+  background: #fff;
+  border-top: var(--outline);
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-shelf__line { display: none; }
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tools {
+  left: 14px;
+  right: 14px;
+  top: 0;
+  height: 320px;
+  scroll-snap-type: none;
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool-slot {
+  flex-basis: 20%;
+  height: 315px;
+  padding-top: 18px;
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool {
+  width: 222px;
+  height: 282px;
+  padding: 16px 0;
+  gap: 14px;
+  border-radius: 26px !important;
+  font-size: 34px !important;
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool__art,
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool__art img {
+  width: 194px;
+  height: 198px;
+  flex-basis: 198px;
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] .ui-care-tool[aria-pressed="true"] {
+  background: #e3f3eb !important;
+  box-shadow: inset 0 0 0 4px #72a28e !important;
+}
+.ui-care-room[data-care-tab="hair"][data-hair-phase="style"] [aria-pressed="true"] .ui-care-tool__art::after {
+  content: "✓";
+  position: absolute;
+  top: 0;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: #fff;
+  background: #427d68;
+  font: 700 35px/1 sans-serif;
+}
+
+/* Leave space for the crown and buns above a large head in the other rooms. */
+#artboard:not([data-room="care"]) .ui-dialog {
+  top: 30px;
+  height: 260px;
+}
+#artboard:not([data-room="care"]) .ui-dialog__text {
+  height: 230px;
+  padding: 12px 38px;
+}
