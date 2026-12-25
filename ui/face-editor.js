@@ -52,13 +52,21 @@
       '</div>'
     ].join("")).join("");
 
+  const art = window.DressLabExpressions;
   const panel = document.createElement("section");
   panel.className = "ui-face-panel";
   panel.id = "ui-face-panel";
   panel.setAttribute("aria-label", "마법룸 얼굴 조절");
   panel.setAttribute("aria-busy", "true");
   panel.innerHTML = [
-    '<h2 class="ui-face-title">얼굴</h2>',
+    '<div class="ui-face-heading">',
+      '<h2 class="ui-face-title">얼굴</h2>',
+      '<div class="ui-face-switch" role="group" aria-label="얼굴 편집 항목">',
+        '<button type="button" data-face-page="eyes" aria-pressed="true">눈</button>',
+        '<button type="button" data-face-page="features" aria-pressed="false">코·입·표정</button>',
+      '</div>',
+    '</div>',
+    '<div id="ui-face-eyes">',
     '<section class="ui-face-shapes" aria-labelledby="ui-eye-shapes-title">',
       '<h3 id="ui-eye-shapes-title">눈 모양</h3>',
       '<div class="ui-face-shape-list" role="group" aria-label="눈 모양 선택"></div>',
@@ -80,7 +88,22 @@
         '<div class="ui-sliders" aria-label="눈 색 HSB 슬라이더">', colorSliders, '</div>',
       '</div>',
     '</section>',
-    '<div class="ui-face-controls ui-face-features">', features.map(slider).join(""), '</div>',
+    '</div>',
+    '<div id="ui-face-features" hidden>',
+      '<section class="ui-face-shapes"><h3>표정</h3>',
+        '<div class="ui-face-shape-list ui-expression-list" role="group" aria-label="표정 선택"></div>',
+      '</section>',
+      '<section class="ui-face-shapes"><h3>입 모양</h3>',
+        '<div class="ui-face-shape-list ui-mouth-list" role="group" aria-label="입 모양 선택"></div>',
+      '</section>',
+      '<section class="ui-face-shapes"><h3>대사 미리보기</h3>',
+        '<form class="ui-face-line">',
+          '<input type="text" aria-label="미리 볼 대사" maxlength="36" autocomplete="off">',
+          '<button type="submit" disabled>말하기</button>',
+        '</form>',
+      '</section>',
+      '<div class="ui-face-controls ui-face-features">', features.map(slider).join(""), '</div>',
+    '</div>',
     '<div class="ui-face-actions"><button type="button" class="ui-face-reset" disabled>얼굴 초기화</button></div>',
     '<p class="ui-face-status" role="status" aria-live="polite">얼굴을 불러오는 중…</p>'
   ].join("");
@@ -92,6 +115,40 @@
     { list: panel.querySelector(".ui-face-shape-list"), key: "eyeShape", label: "눈 모양" },
     { list: panel.querySelector(".ui-face-iris-list"), key: "irisShape", label: "홍채 모양" }
   ];
+  const lineForm = panel.querySelector(".ui-face-line");
+  const lineInput = lineForm.querySelector("input");
+  const play = lineForm.querySelector("button");
+  const presets = [];
+  for (const [key, selector, items] of [
+    ["expression", ".ui-expression-list", art.expressions],
+    ["mouthShape", ".ui-mouth-list", art.mouths]
+  ]) {
+    const list = panel.querySelector(selector);
+    const isMouth = key === "mouthShape";
+    for (const item of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ui-face-shape";
+      button.dataset.preset = key;
+      button.dataset.choice = item.id;
+      button.setAttribute("aria-label", (isMouth ? "입 모양 " : "표정 ") + item.label);
+      const canvas = document.createElement("canvas");
+      canvas.width = 200;
+      canvas.height = isMouth ? 94 : 184;
+      canvas.setAttribute("aria-hidden", "true");
+      const ctx = canvas.getContext("2d");
+      if (ctx && isMouth) {
+        ctx.translate(100, 47);
+        ctx.scale(1.85, 1.85);
+        art.drawMouth(ctx, item.id);
+      } else if (ctx) art.drawIcon(ctx, item);
+      const label = document.createElement("span");
+      label.textContent = item.label;
+      button.append(canvas, label);
+      list.appendChild(button);
+      presets.push(button);
+    }
+  }
   const originalButton = panel.querySelector(".ui-face-original");
   const resetButton = panel.querySelector(".ui-face-reset");
   const colorState = panel.querySelector(".ui-face-color-state");
@@ -118,6 +175,8 @@
     for (const { list } of pickers) {
       list.querySelectorAll("button").forEach(button => { button.disabled = !hasEyes || busy; });
     }
+    play.disabled = !face;
+    for (const button of presets) button.disabled = !face;
     originalButton.disabled = !hasEyes;
     resetButton.disabled = !face || busy;
     colorTools.inert = !hasEyes;
@@ -147,6 +206,11 @@
         button.setAttribute("aria-pressed", String(button.dataset[key] === state[key]));
       });
     }
+    for (const button of presets) {
+      button.setAttribute("aria-pressed", String(state[button.dataset.preset] === button.dataset.choice));
+    }
+    lineInput.placeholder = face.currentExpression.line;
+    play.textContent = face.speaking ? "멈춤" : "말하기";
     const original = state.eyeColor === null;
     originalButton.setAttribute("aria-pressed", String(original));
     colorState.textContent = original ? "원래 색 사용 중" : "선택한 색 사용 중";
@@ -266,6 +330,22 @@
     if (input) applyValue(input.dataset.faceKey, input.value);
   });
   panel.addEventListener("click", event => {
+    const page = event.target.closest("[data-face-page]");
+    if (page) {
+      const eyes = page.dataset.facePage === "eyes";
+      panel.querySelector("#ui-face-eyes").hidden = !eyes;
+      panel.querySelector("#ui-face-features").hidden = eyes;
+      panel.querySelectorAll("[data-face-page]").forEach(button => {
+        button.setAttribute("aria-pressed", String(button === page));
+      });
+      panel.scrollTop = 0;
+      return;
+    }
+    const preset = event.target.closest("[data-preset]");
+    if (preset && face) {
+      face.setState({ [preset.dataset.preset]: preset.dataset.choice });
+      return;
+    }
     const stepper = event.target.closest("[data-face-step]");
     if (stepper) {
       const key = stepper.dataset.faceKey;
@@ -288,7 +368,22 @@
       showStatus();
     }
     if (event.target.closest(".ui-face-reset") && face) {
+      lineInput.value = "";
       applyAsync(() => face.reset(), "얼굴을 되돌리는 중…", "얼굴을 되돌리지 못했어.");
+    }
+  });
+  function previewLine() {
+    if (!face) return;
+    if (face.speaking) face.stopSpeaking();
+    else face.speak(lineInput.value.trim() || face.currentExpression.line);
+  }
+  lineForm.addEventListener("submit", event => {
+    event.preventDefault();
+    previewLine();
+  });
+  window.addEventListener("dresslab:speech", event => {
+    if (event.detail.face === face && event.detail.phase !== "progress") {
+      play.textContent = face.speaking ? "멈춤" : "말하기";
     }
   });
   window.addEventListener("dresslab:eye-color-change", event => {
@@ -308,7 +403,7 @@
     sync();
   });
 
-  window.DressLabFaceEditor = { bindFace, get face() { return face; } };
+  window.DressLabFaceEditor = { bindFace, previewLine, get face() { return face; } };
   renderShapes();
   updateAvailability();
   if (window.dressLabFace) bindFace(window.dressLabFace);

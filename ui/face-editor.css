@@ -131,3 +131,50 @@
 .ui-face-colors[aria-disabled="true"] { opacity: .45; cursor: default; }
 .ui-face-panel button:focus-visible,
 .ui-face-panel input:focus-visible { outline: 4px solid #7d5e87; outline-offset: 4px; }
+
+.ui-face-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: -22px;
+  z-index: 2;
+  margin: -22px 0 0;
+  padding: 18px 0 10px;
+  background: #fff;
+}
+.ui-face-heading .ui-face-title { margin: 0; }
+.ui-face-switch { display: flex; gap: 8px; }
+.ui-scene .ui-face-switch button,
+.ui-scene .ui-face-line button {
+  min-height: 72px;
+  min-width: 96px;
+  font-size: 28px;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-width: 3px;
+  background: white;
+}
+.ui-scene .ui-face-switch button[aria-pressed="true"],
+.ui-scene .ui-face-line button {
+  color: white;
+  background: #443541;
+}
+.ui-expression-list .ui-face-shape canvas { height: 95px; }
+.ui-mouth-list .ui-face-shape canvas { height: 52px; }
+.ui-face-line {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0 0;
+}
+.ui-face-line input {
+  flex: 1;
+  min-width: 0;
+  color: var(--line);
+  background: #fff;
+  border: 3px solid var(--line);
+  font-size: 29px;
+  padding: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}

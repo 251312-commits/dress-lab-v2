@@ -121,7 +121,7 @@ async function run() {
     addEventListener() {}, removeEventListener() {} };
   const context = vm.createContext({ window, document, CustomEvent, console, Image: LocalImage,
     performance, setTimeout, clearTimeout, cancelAnimationFrame() {} });
-  for (const name of ["rig", "eye-shapes", "eyes", "face"]) {
+  for (const name of ["rig", "eye-shapes", "eyes", "expressions", "speech", "face"]) {
     const filename = file("rig/" + name + ".js");
     vm.runInContext(fs.readFileSync(filename, "utf8"), context, { filename });
   }

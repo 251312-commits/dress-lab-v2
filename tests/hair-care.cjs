@@ -43,7 +43,7 @@ async function run() {
     localStorage: storage, matchMedia: window.matchMedia, CustomEvent, performance,
     setTimeout, clearTimeout, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
     fetch: async name => ({ ok: true, json: async () => JSON.parse(read(name)) }) });
-  for (const name of ["rig/rig", "rig/eye-shapes", "rig/eyes", "rig/face", "rig/body-shape",
+  for (const name of ["rig/rig", "rig/eye-shapes", "rig/eyes", "rig/expressions", "rig/speech", "rig/face", "rig/body-shape",
     "clothes/wardrobe", "ui/facial-care", "ui/hair-care"]) {
     vm.runInContext(read(name + ".js").toString(), context, { filename: name });
   }
