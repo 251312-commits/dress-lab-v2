@@ -182,7 +182,7 @@
         // Paint eyes above the head in the same root + torso coordinate space.
         // The eye controller also applies the jaw-anchored head-size transform.
         if (filename === "01-Head.PNG" && this.eyes) this.eyes.draw(ctx);
-        if (filename === "01-Head.PNG" && this.hair) headTransform = ctx.getTransform();
+        if (filename === "01-Head.PNG" && (this.hair || this.relaxation)) headTransform = ctx.getTransform();
         ctx.restore();
       }
       // Draw equipped clothing within the same root bounce/translation space.
@@ -192,8 +192,14 @@
       if (headTransform) {
         ctx.save();
         ctx.setTransform(headTransform);
-        this.hair.draw(ctx);
+        this.hair?.draw(ctx);
         ctx.restore();
+        if (this.relaxation?.active) {
+          ctx.save();
+          ctx.setTransform(headTransform);
+          this.relaxation.draw(ctx);
+          ctx.restore();
+        }
       }
       if (this.wardrobe) this.wardrobe.draw(ctx, true);
       ctx.restore();

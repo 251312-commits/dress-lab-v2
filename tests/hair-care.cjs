@@ -45,7 +45,7 @@ async function run() {
     setTimeout, clearTimeout, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
     fetch: async name => ({ ok: true, json: async () => JSON.parse(read(name)) }) });
   for (const name of ["rig/rig", "rig/makeup", "rig/eye-shapes", "rig/eyes", "rig/expressions", "rig/speech", "rig/face", "rig/body-shape",
-    "clothes/studio/catalog", "clothes/wardrobe", "ui/makeup", "ui/facial-care", "ui/hair-care"]) {
+    "clothes/studio/catalog", "clothes/wardrobe", "ui/makeup", "ui/facial-care", "ui/hair-care", "ui/relaxation"]) {
     vm.runInContext(read(name + ".js").toString(), context, { filename: name });
   }
   const layers = await Promise.all(fs.readdirSync(file("base")).filter(name => /^\d+-.*\.png$/i.test(name))
@@ -68,6 +68,8 @@ async function run() {
   const facial = window.DressLabFacialCare, hair = window.DressLabHairCare;
   facial.bind(rig, shape);
   hair.bind(rig, shape);
+  const spa = window.DressLabRelaxation;
+  spa.bind(rig, shape);
   await Promise.all(loaded);
   await new Promise(resolve => setImmediate(resolve));
   rig.render();
@@ -276,13 +278,38 @@ async function run() {
   assert.equal(facial.active, true);
   assert.equal(state().phase, "brush");
   assert.equal(hair.selectStyle("bob"), false);
-  assert.ok(rig.ctx.getImageData(329,555,1,1).data[0] > 235);
+  const crown = () => Buffer.from(rig.ctx.getImageData(224,453,214,18).data);
+  const banded = crown();
+  assert.ok(banded.some((v,i) => i%4 === 3 && v > 0), "hair visible during facial care");
+  assert.ok(rig.ctx.getImageData(329,610,1,1).data[0] > 235, "forehead is clear");
+  assert.ok(css.get("--facial-camera").includes("scale("));
+  for (const y of [519, 547, 650, 719, 830]) {
+    const onScreen = facial.foreheadY(y);
+    assert.ok(onScreen >= 583 && Math.abs(facial.treatmentPoint(58 + 329/2, -77 + onScreen/2).y - y) < 1e-6);
+  }
+  const preview = process.argv.includes("--spa-preview") && createCanvas(1500, 482);
+  function scene(index, title, color) {
+    rig.render();
+    if (!preview) return;
+    const c = preview.getContext("2d");
+    c.fillStyle = "#fffcf8";
+    c.fillRect(300 * index, 0, 300, 482);
+    c.fillStyle = color;
+    c.fillRect(300 * index + 4, 4, 292, 412);
+    c.drawImage(canvas, 9, 304, 640, 903, 300 * index + 4, 4, 292, 412);
+    c.fillStyle = "#593f46";
+    c.font = 'bold 24px "Noto Sans CJK KR", sans-serif';
+    c.textAlign = "center";
+    c.fillText(title, 300 * index + 150, 458);
+  }
+  scene(0, "페이셜 케어", "#f4e7e9");
   window.DressLabRooms.current = "dress";
   emit("room-change", {room:"dress"});
   rig.render();
   assert.equal(state().style, "braids");
   assert.ok(dyed.equals(hairPixels()));
   assert.ok(rig.ctx.getImageData(329,555,1,1).data[0] < 235);
+  assert.ok(banded.equals(crown()), "same dyed hair above the band");
   facial.setCustomer("second");
   assert.equal(state().style, null);
   assert.equal(state().color, null);
@@ -367,6 +394,56 @@ async function run() {
   assert.equal(state().phase, "brush");
   assert.equal(facial.getState().makeup.liner.shape, 1);
   assert.equal(facial.clearMakeup(), false);
+  const makeup = facial.getState().makeup;
+  const expression = face.state.expression;
+  const tab = name => {
+    window.DressLabCareRoom.currentTab = name;
+    emit("care-tab-change", { tab: name });
+  };
+  tab("relaxation");
+  const use = tool => {
+    assert.ok(spa.select(tool));
+    emit("relaxation-tool-key", {tool});
+    assert.equal(rig.relaxation.resting, true);
+  };
+  use("spa-towel");
+  scene(1, "따뜻한 타월", "#f9e6d8");
+  use("spa-towel");
+  use("oil");
+  scene(2, "마사지 오일", "#faefd6");
+  use("oil");
+  use("stones");
+  scene(3, "온열 스톤", "#e5efea");
+  use("stones");
+  assert.ok(spa.getState().complete);
+  assert.equal(face.visualExpression.left, 1);
+  assert.equal(face.state.expression, expression);
+  assert.ok(css.get("--spa-camera").includes("scale("));
+  tab("facial");
+  assert.ok(dyed.equals(hairPixels()));
+  assert.equal(face.visualExpression.left, 0);
+  tab("relaxation");
+  assert.equal(spa.getState().phase, "free");
+  spa.select("candle");
+  scene(4, "아로마 휴식", "#f0e7f8");
+  assert.ok(spa.getState().aroma);
+  if (preview) {
+    fs.mkdirSync(file("docs"), { recursive: true });
+    fs.writeFileSync(file("docs/relaxation.webp"), preview.toBuffer("image/webp", 93));
+  }
+  tab("facial");
+  assert.equal(rig.relaxation.active, false);
+  assert.equal(spa.getState().aroma, false);
+  assert.deepEqual(facial.getState().makeup, makeup);
+  assert.ok(dyed.equals(hairPixels()));
+  window.DressLabRooms.current = "dress";
+  emit("room-change", {room:"dress"});
+  window.DressLabRooms.current = "care";
+  emit("room-change", {room:"care"});
+  rig.render();
+  assert.equal(facial.getState().phase, "removal");
+  assert.ok(banded.equals(crown()), "dyed hair visible during removal too");
+  console.log("PASS: spa overlays, temporary expression, preserved hair, makeup and facial headband");
   console.log("PASS: wash sprites, brushing on return, 15 styles, dye, accessories, keyboard, wardrobe and saved customers");
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

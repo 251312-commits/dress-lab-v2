@@ -8,7 +8,7 @@
   <title>Dress Lab V2</title>
   <link rel="preload" as="image" href="./assets/care/facial/towel-wet.png">
   <link rel="stylesheet" href="./ui/layout.css?v=layers-v1">
-  <link rel="stylesheet" href="./ui/care-room.css?v=layers-v1">
+  <link rel="stylesheet" href="./ui/care-room.css?v=spa-v1">
   <link rel="stylesheet" href="./ui/facial-care.css?v=facial-wet-towel-20261126">
   <link rel="stylesheet" href="./ui/color-wheel.css?v=skin-hsb-wheel-20261122">
   <link rel="stylesheet" href="./ui/wardrobe-panel.css?v=layers-v1">
@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="./ui/makeup.css?v=makeup-v1">
   <script src="./ui/layout.js?v=layers-v1" defer></script>
   <script src="./ui/makeup-panel.js?v=makeup-v1" defer></script>
-  <script src="./ui/care-room.js?v=layers-v1" defer></script>
+  <script src="./ui/care-room.js?v=spa-v1" defer></script>
   <script src="./ui/color-wheel.js?v=face-color-events-v1-20261128" defer></script>
   <script src="./ui/wardrobe-panel.js?v=layers-v1" defer></script>
   <script src="./ui/outfit-review.js?v=temporary-review-v1" defer></script>
@@ -111,13 +111,13 @@
   </main>
 
   <script src="./rig/skin-tone.js?v=live-skin-png-20261122"></script>
-  <script src="./rig/rig.js?v=layers-v1"></script>
+  <script src="./rig/rig.js?v=spa-v1"></script>
   <script src="./rig/makeup.js?v=makeup-v1"></script>
   <script src="./rig/eye-shapes.js?v=independent-iris-v1"></script>
   <script src="./rig/eyes.js?v=makeup-v1"></script>
   <script src="./rig/expressions.js?v=makeup-v1"></script>
   <script src="./rig/speech.js?v=expression-speech-v1"></script>
-  <script src="./rig/face.js?v=makeup-v1"></script>
+  <script src="./rig/face.js?v=spa-v1"></script>
   <script src="./clothes/studio/catalog.js?v=layers-v1"></script>
   <script src="./clothes/wardrobe.js?v=layers-v1"></script>
   <script src="./rig/body-shape.js?v=anchored-arms-continuous-hands-v12-20261124"></script>
@@ -125,8 +125,9 @@
   <script src="./rig/motion.js?v=motions-20261122b"></script>
   <script src="./rig/debug.js?v=jointcaps-v8-20261122"></script>
   <script src="./ui/makeup.js?v=makeup-v1"></script>
-  <script src="./ui/facial-care.js?v=makeup-v1"></script>
-  <script src="./ui/hair-care.js?v=layers-v1"></script>
+  <script src="./ui/facial-care.js?v=spa-v1"></script>
+  <script src="./ui/hair-care.js?v=spa-v1"></script>
+  <script src="./ui/relaxation.js?v=spa-v1"></script>
   <script>
     "use strict";
 
@@ -347,6 +348,7 @@
           // Its progress never changes source art, skin color, body or clothing.
           window.DressLabFacialCare?.bind(rig, bodyShape);
           window.DressLabHairCare?.bind(rig, bodyShape);
+          window.DressLabRelaxation?.bind(rig, bodyShape);
         } catch (rigError) {
           // Keep the original static doll functional if rig data is unavailable.
           console.warn("관절 리그 불러오기 실패 · 기존 합성 방식으로 표시:", rigError);

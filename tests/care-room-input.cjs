@@ -4,10 +4,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const spaSource = fs.readFileSync(path.join(__dirname, '../ui/relaxation.js'), 'utf8');
 const makeupSource = fs.readFileSync(path.join(__dirname, '../ui/makeup.js'), 'utf8');
 const source = fs.readFileSync(path.join(__dirname, '../ui/care-room.js'), 'utf8');
 
-function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
+function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }, saved = new Map()) {
   const captures = new Map(), emitted = [], nodes = {}, scrollCalls = [];
   let window, document, viewport, careRoom;
   class Event {
@@ -98,6 +99,10 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
     setPointerCapture(id) { captures.set(id, this); }
     hasPointerCapture(id) { return captures.get(id) === this; }
     releasePointerCapture(id) { captures.delete(id); }
+    contains(node) {
+      for (let item = node; item; item = item.parentElement) if (item === this) return true;
+      return false;
+    }
     focus() { document.activeElement = this; this.dispatchEvent(new Event('focusin')); }
   }
   window = new Node('window'); document = new Node('document'); document.parentElement = window;
@@ -105,7 +110,7 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
   careRoom = new Node('care'); viewport = new Node('viewport');
   const selectors = { '.ui-facial-overall': 'overall', '.ui-facial-overall__value': 'value',
     '.ui-hair-colors': 'palette', '.ui-hair-custom': 'custom', 'input': 'color',
-    '.ui-hair-hint': 'hint', '.ui-care-dialog': 'dialog', '#ui-care-dialog-text': 'text', '#ui-care-talk': 'talk',
+    '.ui-hair-hint': 'hint', '.ui-spa-reaction': 'reaction', '.ui-spa-volume': 'volume', '#ui-care-talk': 'talk',
     '.ui-care-shelf': 'shelf', '.ui-care-tools': 'viewport', '.ui-care-basin': 'basin',
     '[data-shelf-direction="-1"]': 'arrow', '[data-shelf-direction="1"]': 'arrow', '.ui-care-shelf-pages': 'pages' };
   for (const [selector, kind] of Object.entries(selectors)) {
@@ -115,13 +120,30 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
   nodes['[data-shelf-direction="-1"]'].dataset.shelfDirection = '-1';
   nodes['[data-shelf-direction="1"]'].dataset.shelfDirection = '1';
   const status = new Node('status'); document.hidden = false;
-  const board = new Node('artboard');
-  document.getElementById = id => id === 'artboard' ? board : id === 'ui-scene' ? scene : id === 'ui-selection-status' ? status : null;
+  const board = new Node('artboard'), canvas = new Node('canvas');
+  document.getElementById = id => id === 'character' ? canvas : id === 'artboard' ? board : id === 'ui-scene' ? scene : id === 'ui-selection-status' ? status : null;
   document.createElement = () => careRoom;
   window.matchMedia = () => ({ matches: true });
   window.DressLabFacialCare = { getState: () => initial };
   window.DressLabHairCare = { colors: [], getState: () => ({ phase: 'style', selectedTool: 'bob' }),
     styles: [{ id: 'bob', label: '별핀 단발' }] };
+  window.DressLabRooms = { get current() { return scene.dataset.room; } };
+  let now = 1000, nextFrame;
+  function advance(ms) {
+    for (let i = 0; i < ms; i += 50) {
+      now += 50;
+      const paint = nextFrame;
+      nextFrame = null;
+      if (paint) paint();
+    }
+  }
+  vm.runInNewContext(spaSource, { window, document, CustomEvent: Event, Image: class {},
+    performance: { now: () => now }, matchMedia: window.matchMedia,
+    localStorage: { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v) },
+    requestAnimationFrame: fn => { nextFrame = fn; return 1; } });
+  window.DressLabRelaxation.bind({ render() {}, facialCare: {
+    clientToFace: (x, y) => ({ x: (x - 10) * 2, y: y * 2 })
+  } });
   vm.runInNewContext(makeupSource, { window });
   window.DressLabMakeupPanel = { create: () => ({ sync(tool, state, visible) {
     window.makeupPanel = { tool, state, visible };
@@ -136,7 +158,7 @@ function fixture(initial = { selectedTool: 'cleanser', overallProgress: 0 }) {
     { pointerId: 1, pointerType, button: 0, isPrimary: true, clientX: x, clientY: y, ...extra });
   const events = type => emitted.filter(event => event.type === type).map(event => event.detail);
   const dragEvents = () => events('dresslab:facial-tool-drag');
-  return { api, window, document, scene, careRoom, viewport, nodes, captures, scrollCalls, emitted, tool, fire, pointer, events, dragEvents };
+  return { api, window, document, scene, canvas, advance, careRoom, viewport, nodes, captures, scrollCalls, emitted, tool, fire, pointer, events, dragEvents };
 }
 
 for (const type of ['mouse', 'touch', 'pen']) {
@@ -465,3 +487,80 @@ console.log('PASS: facial UI transitions and makeup selection.');
   assert.equal(app.viewport.scrollLeft, 1030);
 }
 console.log('PASS: 15 hairstyles, five per page, forward and back controls.');
+
+{
+  const saved = new Map();
+  const app = fixture(undefined, saved);
+  const { api, tool, canvas, advance, pointer, fire, window, nodes } = app;
+  const state = window.DressLabRelaxation.getState;
+  const tools = () => app.viewport.querySelectorAll('.ui-care-tool').map(t => t.dataset.careTool);
+  api.setTab('relaxation');
+  assert.deepEqual(tools(), ['spa-towel', 'oil', 'stones']);
+  assert.equal(api.selectedTool, 'spa-towel');
+  assert.equal(nodes['.ui-facial-overall'].hidden, false);
+  assert.equal(nodes['.ui-care-basin'].hidden, true);
+  assert.equal(state().volume, 0);
+  pointer('pointerdown', tool('oil'), 185, 690);
+  pointer('pointerup', canvas, 185, 690);
+  assert.equal(api.selectedTool, 'oil');
+  pointer('pointerdown', canvas, 118, 428);
+  advance(1200);
+  assert.equal(state().overallProgress, 0, 'oil needs actual movement');
+  for (const x of [118, 231]) {
+    pointer('pointermove', canvas, x, 428);
+    for (let n = 0; n < 4; n++) pointer('pointermove', canvas, x + (n % 2 ? -22 : 22), 428);
+  }
+  pointer('pointerup', canvas, 231, 428);
+  assert.equal(tool('oil').dataset.complete, 'true');
+  assert.equal(api.selectedTool, 'spa-towel');
+  pointer('pointerdown', tool('spa-towel'), 79, 670);
+  pointer('pointermove', canvas, 110, 470);
+  pointer('pointermove', canvas, 118, 428);
+  advance(400);
+  pointer('pointercancel', canvas, 118, 428);
+  const partial = state().overallProgress;
+  assert.ok(partial > 1 / 3 && partial < .5);
+  advance(1500);
+  assert.equal(state().overallProgress, partial);
+  const restored = fixture(undefined, saved);
+  assert.equal(restored.window.DressLabRelaxation.getState().overallProgress, partial);
+  pointer('pointerdown', canvas, 118, 428);
+  advance(900);
+  pointer('pointermove', canvas, 231, 428);
+  advance(900);
+  pointer('pointerup', canvas, 231, 428);
+  assert.equal(api.selectedTool, 'stones');
+  assert.equal(state().overallProgress, 2 / 3);
+  pointer('pointerdown', canvas, 96, 370);
+  advance(1150);
+  api.setTab('facial');
+  advance(1200);
+  assert.equal(state().overallProgress, 5 / 6);
+  assert.equal(state().reaction, '');
+  api.setTab('relaxation');
+  fire(tool('stones'), 'keydown', { key: 'Enter' });
+  assert.equal(state().complete, true);
+  assert.equal(nodes['.ui-facial-overall'].getAttribute('aria-valuenow'), '100');
+  assert.equal(fixture(undefined, saved).window.DressLabRelaxation.getState().phase, 'free');
+  api.setTab('hair');
+  api.setTab('relaxation');
+  assert.deepEqual(tools(), ['candle', 'oil', 'spa-towel']);
+  assert.equal(nodes['.ui-facial-overall'].hidden, true);
+  pointer('pointerdown', tool('candle'), 82, 695);
+  pointer('pointerup', canvas, 82, 695);
+  assert.equal(state().aroma, true);
+  api.setTool('oil');
+  pointer('pointerdown', canvas, 118, 428);
+  assert.ok(state().reaction.includes('볼'));
+  assert.equal(state().aroma, true);
+  fire(window, 'dresslab:facial-state', { detail: { customerId: 'guest-2' } });
+  assert.equal(state().aroma, false);
+  assert.equal(state().overallProgress, 0);
+  assert.equal(api.selectedTool, 'spa-towel');
+  assert.equal(state().phase, 'initial');
+  fire(window, 'dresslab:facial-state', { detail: { customerId: 'temporary-customer' } });
+  assert.equal(state().phase, 'free');
+  assert.equal(state().complete, true);
+  assert.equal(app.dragEvents().length, 0);
+}
+console.log('PASS: relaxation touch, hold, massage, cancellation, revisit, aroma, keyboard and per-customer saves.');
