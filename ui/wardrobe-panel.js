@@ -158,6 +158,15 @@
       if (detail?.equipped || type === "wardrobe-change") syncSlots();
     });
   }
+  window.addEventListener("dresslab:visit-start", () => {
+    selectedId = null;
+    for (const button of panel.querySelectorAll("[data-category]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.category === "all"));
+    }
+    for (const card of cards.values()) card.hidden = false;
+    catalog.scrollTop = slots.scrollTop = 0;
+    sync();
+  });
   window.addEventListener("dresslab:dress-tab-change", syncSlots);
   window.DressLabOutfits = { get selectedId() { return selectedId; }, select, sync };
   sync();

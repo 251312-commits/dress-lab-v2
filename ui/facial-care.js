@@ -105,6 +105,11 @@
         this.save();
         this.publish();
       });
+      window.addEventListener("dresslab:visit-end", ({ detail }) => {
+        if (detail.id !== this.customerId && detail.id.startsWith("guest-")) {
+          try { localStorage.removeItem(customerKey(detail.id)); } catch (_) {}
+        }
+      });
       window.addEventListener("dresslab:facial-reset", () => this.reset());
       window.addEventListener("dresslab:facial-tool-drag", event => this.toolDrag(event.detail));
       window.addEventListener("dresslab:facial-tool-key", event => this.toolKey(event.detail?.tool));
@@ -131,7 +136,16 @@
       this.makeupGroup = null;
     }
 
-    // Future reception system calls setCustomer(id); a new ID starts clean.
+    // The guest's light arrival makeup is visual only. Never write previews
+    // into the current customer's care record or skip their first treatment.
+    get cosmetics() {
+      const arrival = this.rig?.arrival;
+      if (arrival && (arrival.preview || (arrival.id === this.customerId &&
+          this.phase === "initial" && !this.active && !this.lastUsed))) return arrival;
+      return this;
+    }
+
+    // A new ID starts clean.
     setCustomer(id) {
       if (!validCustomer(id)) return false;
       if (id === this.customerId) return true;
@@ -882,7 +896,8 @@
       if (this.rig.relaxation?.active) this.frameHead("--spa-camera", canvas.width / 2, 1510, 1.94);
       else if (this.active) this.frameHead("--facial-camera", canvas.width / 2, 1560, 2.05);
       else if (this.phase === "makeup") this.frameHead("--makeup-camera", 465, 1480, 2.19);
-      if (!this.active && !this.makeup) return;
+      const visible = this.cosmetics;
+      if (!this.active && !visible.makeup) return;
       ctx.save();
       const shape = this.bodyShape;
       if (shape?.headNeckAnchors) {
@@ -890,8 +905,8 @@
         ctx.translate(x, jawY + shape.neckOffsetY());
         ctx.scale(scale, scale); ctx.translate(-x, -jawY);
       }
-      if (this.phase !== "initial") {
-        if (this.makeup?.blush) window.DressLabMakeupArt.cheeks(ctx, this.makeup.blush, this.makeupAlpha);
+      if (this.phase !== "initial" || visible !== this) {
+        if (visible.makeup?.blush) window.DressLabMakeupArt.cheeks(ctx, visible.makeup.blush, visible.makeupAlpha);
         ctx.restore();
         return;
       }

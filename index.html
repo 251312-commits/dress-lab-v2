@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Dress Lab V2 - 분리된 신체 파츠를 원본 좌표 그대로 결합한 미리보기">
+  <meta name="description" content="Dress Lab V2 · 손님을 맞이하고 대화하며 스타일을 찾아가는 마법 의상실">
   <title>Dress Lab V2</title>
   <link rel="preload" as="image" href="./assets/care/facial/towel-wet.png">
   <link rel="stylesheet" href="./ui/layout.css?v=layers-v1">
@@ -16,15 +16,20 @@
   <link rel="stylesheet" href="./ui/dye-workbench.css?v=auto-dye-v2-20261126">
   <link rel="stylesheet" href="./ui/face-editor.css?v=expression-speech-v1">
   <link rel="stylesheet" href="./ui/makeup.css?v=makeup-v1">
-  <script src="./ui/layout.js?v=layers-v1" defer></script>
+  <script src="./ui/layout.js?v=visits-v1" defer></script>
   <script src="./ui/makeup-panel.js?v=makeup-v1" defer></script>
   <script src="./ui/care-room.js?v=spa-v1" defer></script>
   <script src="./ui/color-wheel.js?v=face-color-events-v1-20261128" defer></script>
-  <script src="./ui/wardrobe-panel.js?v=layers-v1" defer></script>
-  <script src="./ui/outfit-review.js?v=temporary-review-v1" defer></script>
-  <script src="./ui/dye-workbench.js?v=auto-dye-v2-20261126" defer></script>
+  <script src="./ui/wardrobe-panel.js?v=visits-v1" defer></script>
+  <script src="./ui/outfit-review.js?v=visits-v1" defer></script>
+  <script src="./ui/dye-workbench.js?v=visits-v1" defer></script>
   <script src="./ui/magic-room.js?v=face-editor-v1-20261128" defer></script>
   <script src="./ui/face-editor.js?v=expression-speech-v1" defer></script>
+  <link rel="stylesheet" href="./ui/reception.css?v=visits-v1">
+  <script src="./guests/content.js?v=visits-v1" defer></script>
+  <script src="./guests/dialogue.js?v=visits-v1" defer></script>
+  <script src="./guests/visits.js?v=visits-v1" defer></script>
+  <script src="./ui/reception.js?v=visits-v1" defer></script>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -101,7 +106,7 @@
   </style>
 </head>
 <body>
-  <main class="stage" id="stage" aria-label="기본 캐릭터 이미지" aria-busy="true">
+  <main class="stage" id="stage" aria-label="마법 의상실" aria-busy="true">
     <div class="artboard" id="artboard">
       <canvas id="character" role="img" aria-label="분리된 신체 파츠를 합친 기본 캐릭터">Canvas를 지원하지 않는 브라우저야.</canvas>
       <div class="ui-overlay" id="ui-overlay"></div>
@@ -109,25 +114,77 @@
     <div class="loading" id="loading">파츠 이미지를 불러오는 중...</div>
     <p class="sr-only" id="status" role="status" aria-live="polite"></p>
   </main>
+  <section id="reception" class="desk" aria-label="접수실" hidden>
+    <div class="desk-inner">
+      <header class="shop-sign">
+        <div class="shop-logo" lang="en"><i></i>Dress Lab<i></i></div>
+        <h1>접수실</h1>
+      </header>
+      <div class="folder">
+        <nav class="file-tabs" aria-label="대기 손님"></nav>
+        <div class="file-cover">
+          <article class="file-paper" aria-live="polite" aria-atomic="true" aria-busy="true">
+            <div class="file-heading"><span>손님 파일</span><span class="file-number"></span></div>
+            <div class="file-photo">
+              <canvas id="guest-portrait" width="660" height="770" role="img"></canvas>
+              <svg class="file-clip" viewBox="0 0 34 82" aria-hidden="true">
+                <path d="M28 32V16a12 12 0 0 0-24 0v51a9 9 0 0 0 18 0V22a6 6 0 0 0-12 0v36"/>
+              </svg>
+              <svg class="file-seal" viewBox="0 0 100 100" aria-hidden="true">
+                <path d="M50 6C59-2 70 2 73 13Q93 10 91 31Q107 43 96 56Q103 75 84 79Q81 98 62 93Q49 106 37 93Q17 98 15 79Q-4 74 4 56Q-7 41 9 31Q6 11 27 13C30 2 41-2 50 6Z"/>
+                <circle cx="50" cy="50" r="37"/>
+                <path d="M49 72Q46 68 34 58C13 38 37 22 50 39C64 22 86 39 66 58Z"/>
+              </svg>
+            </div>
+            <h2 class="file-name"></h2>
+            <div class="file-purpose">방문 이유</div>
+            <p class="file-reason"></p>
+          </article>
+        </div>
+      </div>
+      <div class="file-actions">
+        <button type="button" data-step="-1" aria-label="이전 손님"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" id="accept-guest" disabled><span>파일을 여는 중…</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <button type="button" data-step="1" aria-label="다음 손님"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <dialog class="visit-dialog" id="guest-talk" aria-labelledby="talk-title">
+    <h2 id="talk-title">무엇을 물어볼까?</h2>
+    <button type="button" data-ask="reason">오늘은 어떤 일로 왔어요?</button>
+    <button type="button" data-ask="hint">평소엔 어떤 옷을 즐겨 입어요?</button>
+    <button type="button" data-ask="look">지금 코디는 어때요?</button>
+    <form method="dialog"><button>닫기</button></form>
+  </dialog>
+  <dialog class="visit-dialog" id="guest-finish" aria-labelledby="finish-title">
+    <h2 id="finish-title">코디를 마칠까?</h2>
+    <canvas width="720" height="1800" role="img" aria-label="현재 코디"></canvas>
+    <p>배웅하면 이번 손님의 의뢰가 끝난다.</p>
+    <form method="dialog">
+      <button>더 꾸미기</button>
+      <button id="send-guest" type="button">배웅하기</button>
+    </form>
+  </dialog>
+
 
   <script src="./rig/skin-tone.js?v=live-skin-png-20261122"></script>
   <script src="./rig/rig.js?v=spa-v1"></script>
   <script src="./rig/makeup.js?v=makeup-v1"></script>
   <script src="./rig/eye-shapes.js?v=independent-iris-v1"></script>
-  <script src="./rig/eyes.js?v=makeup-v1"></script>
+  <script src="./rig/eyes.js?v=visits-v1"></script>
   <script src="./rig/expressions.js?v=makeup-v1"></script>
   <script src="./rig/speech.js?v=expression-speech-v1"></script>
-  <script src="./rig/face.js?v=spa-v1"></script>
+  <script src="./rig/face.js?v=visits-v1"></script>
   <script src="./clothes/studio/catalog.js?v=layers-v1"></script>
-  <script src="./clothes/wardrobe.js?v=layers-v1"></script>
-  <script src="./rig/body-shape.js?v=anchored-arms-continuous-hands-v12-20261124"></script>
+  <script src="./clothes/wardrobe.js?v=visits-v1"></script>
+  <script src="./rig/body-shape.js?v=visits-v1"></script>
   <script src="./rig/body-shape-debug.js?v=leg-continuous-v11-20261122"></script>
   <script src="./rig/motion.js?v=motions-20261122b"></script>
   <script src="./rig/debug.js?v=jointcaps-v8-20261122"></script>
   <script src="./ui/makeup.js?v=makeup-v1"></script>
-  <script src="./ui/facial-care.js?v=spa-v1"></script>
-  <script src="./ui/hair-care.js?v=spa-v1"></script>
-  <script src="./ui/relaxation.js?v=spa-v1"></script>
+  <script src="./ui/facial-care.js?v=visits-v1"></script>
+  <script src="./ui/hair-care.js?v=visits-v1"></script>
+  <script src="./ui/relaxation.js?v=visits-v1"></script>
   <script>
     "use strict";
 
@@ -309,7 +366,7 @@
               const wardrobe = new window.DressLabWardrobe(rig);
               window.dressLabWardrobe = wardrobe;
               await wardrobe.load();
-              void wardrobe.loadCollection();
+              wardrobe.collectionReady = wardrobe.loadCollection();
             } catch (outfitError) {
               console.warn("의상 에셋 로드 실패 · 기본 인형은 계속 사용:", outfitError);
               window.dispatchEvent(new CustomEvent("dresslab:wardrobe-error", {
@@ -395,7 +452,7 @@
       window.dressLabSkinTone?.queueColor(event.detail?.hex);
     });
 
-    renderCharacter();
+    window.dressLabReady = renderCharacter();
   </script>
 </body>
 </html>

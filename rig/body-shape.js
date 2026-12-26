@@ -1082,6 +1082,7 @@
         knee: this.kneeScale()
       };
       this.rig.render();
+      window.dispatchEvent(new CustomEvent("dresslab:body-change", { detail: this.getState() }));
       return true;
     }
 

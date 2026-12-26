@@ -225,6 +225,12 @@
     quiet();
     if (!nextTool()) { phase = "free"; selected = null; }
   }
+  window.addEventListener("dresslab:visit-end", ({ detail }) => {
+    if (detail.id !== customerId && detail.id.startsWith("guest-")) {
+      sessions.delete(detail.id);
+      try { localStorage.removeItem(key(detail.id)); } catch (_) {}
+    }
+  });
   window.addEventListener("dresslab:facial-state", ({ detail }) => {
     if (!detail?.customerId || detail.customerId === customerId) return;
     leave();

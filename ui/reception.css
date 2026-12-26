@@ -1,0 +1,307 @@
+/* A paper file sized independently of the doll's fixed portrait artboard. */
+.desk, .visit-dialog {
+  --ink: #52343e;
+  --berry: #983754;
+  --rule: #d7c3b7;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  word-break: keep-all;
+  -webkit-tap-highlight-color: transparent;
+}
+.desk:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  padding: max(12px, env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(circle, #a05f551b 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(ellipse at top, #fff7eb, transparent 70%),
+    linear-gradient(145deg, #f8e4d9, #f2d4d0);
+}
+.desk-inner {
+  margin: auto;
+  font-size: min(2.55vw, 1.32vh, 13px);
+  font-size: min(2.55vw, max(8px, 1.32dvh), 13px);
+  width: 34.5em;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.desk button, .visit-dialog button {
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+}
+.desk button:focus-visible, .visit-dialog button:focus-visible {
+  outline: 3px solid #673090;
+  outline-offset: 3px;
+}
+.desk button:active, .visit-dialog button:active { filter: brightness(.96); }
+.shop-sign { margin-bottom: 3.3em; }
+.shop-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .46em;
+  font: italic 700 4.3em/1.05 Georgia, "Times New Roman", serif;
+  letter-spacing: -.065em;
+  color: #7a304b;
+}
+.shop-logo i {
+  display: block;
+  width: .39em;
+  height: .55em;
+  background: #bc7e44;
+  clip-path: polygon(50% 0, 62% 32%, 72% 41%, 100% 50%, 72% 59%, 62% 68%, 50% 100%, 38% 68%, 28% 59%, 0 50%, 28% 41%, 38% 32%);
+}
+.shop-sign h1, .file-purpose {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1em;
+  margin: .68em 0 0;
+  font-size: 1.32em;
+  font-weight: 650;
+  letter-spacing: .24em;
+  text-indent: .24em;
+}
+.shop-sign h1::before, .shop-sign h1::after, .file-purpose::before, .file-purpose::after {
+  content: "";
+  width: 3em;
+  height: 1px;
+  background: #be918b;
+}
+.folder {
+  --file: #f6cb92;
+  --edge: #c98d5f;
+  --photo: #f4dbca;
+  position: relative;
+  touch-action: pan-y;
+  filter: drop-shadow(0 1.3em 1.3em #6f34341d);
+}
+.folder[data-index="1"] { --file: #b9d6c7; --edge: #789c8b; --photo: #d7e8e2; }
+.folder[data-index="2"] { --file: #cdc5e7; --edge: #998ab9; --photo: #e6def2; }
+.file-tabs { display: flex; padding: 0 .45em; gap: .27em; }
+.file-tabs button {
+  position: relative;
+  flex: 1;
+  padding: 0 0 .55em;
+  height: 3.36em;
+  border: 1px solid #bb8a62;
+  border-bottom: none;
+  border-radius: .9em .9em 0 0;
+  color: #714e47;
+  background: #f6cb92;
+  font-size: 1.48em;
+  font-weight: 650;
+}
+.file-tabs button:nth-child(2) { background: #b9d6c7; border-color: #789c8b; color: #3b554b; }
+.file-tabs button:nth-child(3) { background: #cdc5e7; border-color: #998ab9; color: #524963; }
+.file-tabs [aria-current] { z-index: 2; color: var(--ink); background: var(--file); border-color: var(--edge); }
+.file-tabs [aria-current]::before { content: "✦"; margin-right: .38em; font-size: .85em; }
+.file-tabs [aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: .65em;
+  background: var(--file);
+}
+.file-cover {
+  position: relative;
+  margin-top: -.88em;
+  padding: 2.2em 1.3em 1.6em;
+  background: linear-gradient(var(--file) 0 10%, #fff2 100%), var(--file);
+  border: 1px solid var(--edge);
+  border-radius: .45em .45em 1.45em 1.45em;
+  box-shadow: inset 0 -.45em 0 #71371a12, 0 .28em 0 #8c65552b;
+}
+.file-cover::before, .file-cover::after {
+  position: absolute;
+  content: "";
+  inset: 1.8em 1.7em 2.2em;
+  background: #f8eee0;
+  border: 1px solid #75432633;
+  transform: rotate(-1.9deg);
+  border-radius: .35em;
+}
+.file-cover::after { transform: rotate(1.7deg); background: #fff8ee; }
+.file-paper {
+  position: relative;
+  z-index: 1;
+  padding: 1.8em 2em 2.2em;
+  border: 1px solid #926b503d;
+  border-radius: .42em;
+  box-shadow: 0 .35em .62em #71371a22;
+  background: linear-gradient(115deg, #fffdf7, #fff9ee);
+}
+.file-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: .76em;
+  border-bottom: 1px solid var(--rule);
+  color: #86575c;
+  font-size: 1.24em;
+  font-weight: 700;
+  letter-spacing: .07em;
+}
+.file-number { font: 600 1.08em/1.2 Georgia, serif; font-variant-numeric: tabular-nums; }
+.file-photo {
+  position: relative;
+  margin: 2em auto 1.8em;
+  padding: .8em .8em 1.45em;
+  width: 20.8em;
+  transform: rotate(-2.8deg);
+  border: 1px solid #e2d5c9;
+  box-shadow: .15em .35em .6em #65412f29;
+  background: #fff;
+}
+.file-photo canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: radial-gradient(ellipse at center, #fff7 0%, transparent 72%), var(--photo);
+}
+.file-clip {
+  position: absolute;
+  width: 2.38em;
+  left: 1.45em;
+  top: -1.22em;
+  transform: rotate(13deg);
+  fill: none;
+  stroke: #a16744;
+  stroke-width: 3.7;
+  stroke-linecap: round;
+  filter: drop-shadow(1px 1px 0 #fff4d4) drop-shadow(1px 1px 1px #81320b33);
+}
+.file-seal { position: absolute; width: 5.6em; bottom: -.87em; right: -1.85em; transform: rotate(14deg); fill: #ab435e; filter: drop-shadow(1px 2px 0 #6f333026); }
+.file-seal circle { fill: none; stroke: #ffdaac; stroke-width: 2; stroke-dasharray: 4 3; }
+.file-seal path:last-child { fill: #ffe6c4; }
+.file-name { font: 700 2.72em/1.35 "AppleMyungjo", "Noto Serif CJK KR", serif; margin: 0; letter-spacing: .12em; text-indent: .12em; }
+.file-purpose { font-size: 1.2em; letter-spacing: .09em; margin: 1.35em 0 .7em; color: #92605e; }
+.file-purpose::before, .file-purpose::after { flex: 1; background: var(--rule); }
+.file-reason { display: grid; place-items: center; margin: 0 auto; min-height: 3em; font-size: 1.68em; font-weight: 550; line-height: 1.5; letter-spacing: -.045em; text-wrap: balance; }
+.file-actions { margin-top: 2.7em; display: flex; align-items: center; gap: 1.3em; }
+.file-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.8em;
+  height: 4.8em;
+  border: 1px solid #bd85817d;
+  border-radius: 50%;
+  background: #fff9ee;
+  box-shadow: 0 .25em 0 #81413422;
+}
+.file-actions svg { width: 2.4em; height: 2.4em; stroke: currentColor; stroke-width: 1.9; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#accept-guest {
+  flex: 1;
+  gap: .58em;
+  height: 3.35em;
+  font-size: 1.73em;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  border-radius: 1.25em;
+  background: var(--berry);
+  color: white;
+  border: 1px solid #812945;
+  box-shadow: inset 0 1px 0 #ffffff38, 0 .2em 0 #73213f, 0 .38em .78em #77314a24;
+}
+#accept-guest:disabled { opacity: .68; cursor: wait; }
+#accept-guest svg { width: 1.22em; height: 1.22em; }
+.desk[data-active] .file-tabs, .desk[data-active] [data-step] { display: none; }
+.desk[data-active] .file-cover { border-radius: 1.4em; }
+.desk[data-active] .file-number { font-family: inherit; color: var(--berry); }
+.desk[hidden], .desk [hidden] { display: none; }
+
+.visit-dialog {
+  width: min(90vw, 360px);
+  padding: 24px 19px 16px;
+  background: #fffaf2;
+  border: 1px solid #dfc5b5;
+  border-radius: 24px;
+  text-align: center;
+  box-shadow: 0 12px 52px #56233b40;
+}
+.visit-dialog::backdrop { background: #351d2a70; }
+.visit-dialog h2 { font-size: 20px; margin: 0 0 16px; }
+.visit-dialog button { width: 100%; padding: 14px 8px; background: #f9e9df; border-radius: 14px; font-size: 15px; font-weight: 600; margin: 5px auto; }
+.visit-dialog form { display: flex; gap: 8px; }
+.visit-dialog form button { background: transparent; }
+#send-guest { background: var(--berry); color: white; }
+#guest-finish canvas { height: min(48vh, 400px); max-width: 100%; object-fit: contain; }
+#guest-finish p { margin: 8px 0; font-size: 14px; }
+
+/* No changes to the editor, makeup camera or tool hit areas. */
+#artboard:not([data-room="care"]) [data-guest] .ui-dialog {
+  left: 45px;
+  top: 25px;
+  width: 1116px;
+  height: 211px;
+  border-radius: 62px;
+  background: #fff6ed;
+  border: 4px solid #bd8186;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  padding: 18px 38px;
+}
+[data-guest] .ui-dialog > svg { display: none; }
+[data-guest] .ui-dialog::before { content: attr(data-name); color: #942e51; font-size: 46px; font-weight: 750; white-space: nowrap; }
+[data-guest] .ui-dialog::after {
+  content: "";
+  position: absolute;
+  left: 234px;
+  bottom: -23px;
+  width: 38px;
+  height: 38px;
+  transform: rotate(45deg);
+  background: #fff6ed;
+  border: solid #bd8186;
+  border-width: 0 4px 4px 0;
+}
+#artboard:not([data-room="care"]) [data-guest] .ui-dialog__text {
+  position: static;
+  display: block;
+  height: auto;
+  max-height: 158px;
+  padding: 0;
+  color: #4c3036;
+  font-size: 42px;
+  line-height: 1.26;
+  text-align: left;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.ui-scene[data-guest] .ui-actions button { font-size: 42px; border-radius: 36px; color: #76314d; border-color: #bc8188; background: #fff6ed; }
+.ui-scene[data-guest] .ui-action-next { background: #983754; color: white; border-color: #983754; }
+@media (max-height: 640px) and (max-aspect-ratio: 1/1) {
+  .shop-sign { margin-bottom: 1.6em; }
+  .shop-logo { font-size: 3.3em; }
+  .file-photo { width: 18em; margin: 1.35em auto; }
+  .file-paper { padding: 1.35em 1.9em; }
+  .file-actions { margin-top: 1.6em; }
+  .file-actions [data-step] { min-width: 42px; min-height: 42px; }
+}
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .desk-inner { display: grid; grid-template-columns: 25em 34.5em; grid-template-rows: 1fr 1fr; gap: 2em; width: auto; font-size: min(1.45vw, 1.7dvh); }
+  .folder { grid-area: 1 / 2 / 3 / 3; }
+  .shop-sign { align-self: end; margin-bottom: 1em; }
+  .file-actions { align-self: start; margin-top: 0; }
+}
+.file-paper[aria-busy="true"] canvas { visibility: hidden; }
+.file-paper[aria-busy="true"] .file-photo { background: #f7eae2; }
+.file-paper[aria-busy="true"] .file-photo::after {
+  content: "✦";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+  font-size: 4em;
+  color: #bf8073;
+}

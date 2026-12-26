@@ -45,6 +45,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { classifyColor, summarize };
   }
+  if (typeof window !== "undefined") window.DressLabReview = { classifyColor, summarize };
   if (typeof document === "undefined") return;
   const scene = document.getElementById("ui-scene");
   const editor = scene?.querySelector(".ui-editor");
