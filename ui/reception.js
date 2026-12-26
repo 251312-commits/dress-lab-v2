@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const key = "dresslab-v2:reception:v1";
-  const { createGuest, visit, respond } = window.DressLabVisits;
+  const { visit, respond } = window.DressLabVisits;
   const rooms = window.DressLabRooms;
   const $ = selector => document.querySelector(selector);
   const desk = $("#reception"), stage = $("#stage"), scene = $("#ui-scene");
@@ -13,10 +13,19 @@
   let queue = [], index = 0, active = null, ready = false, renderId = 0;
   let rig, wardrobe, face, hair, available, idle, blinking;
 
+  const film = window.DressLabFilm, stories = window.DressLabStories;
+  const albumButton = $("#open-album");
+  let archive = [], draft = null, pending = null;
+
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({ queue, index, active: active?.id || null }));
-    } catch (_) { /* A visit can still run in memory. */ }
+      localStorage.setItem(key, JSON.stringify({
+        queue, index, active: active?.id || null, archive, draft, pending
+      }));
+      $("#film-warning").hidden = true;
+    } catch (_) {
+      $("#film-warning").hidden = false;
+    }
   }
 
   function readQueue() {
@@ -30,13 +39,21 @@
       queue = saved.queue;
       index = saved.index;
       if (queue[index].id === saved.active) active = queue[index];
+      const readable = entry => valid(entry?.guest) && Array.isArray(entry.shots) &&
+        entry.shots.length <= 3 && entry.shots.every(film.validShot) &&
+        Array.isArray(entry.story?.lines) && entry.story.lines.length > 0;
+      if (Array.isArray(saved.archive)) archive = saved.archive.filter(e => readable(e) && e.shots.length === 3);
+      if (active && readable(saved.draft) && saved.draft.guest.id === active.id) draft = saved.draft;
+      if (!active && archive.some(e => e.guest.id === saved.pending)) pending = saved.pending;
     } catch (_) { /* Replace an unreadable reception record only. */ }
   }
 
   function fillQueue(departed) {
     while (queue.length < 3) {
-      queue.push(createGuest(departed ? [...queue, departed] : queue, available, hair));
+      queue.push(stories.refill(queue, departed, archive, available, hair));
     }
+    albumButton.hidden = !archive.length;
+    albumButton.textContent = "세 컷 앨범  ·  " + archive.length;
     tabs.replaceChildren(...queue.map((guest, i) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -49,10 +66,10 @@
 
   // Load saved appearance without generating wardrobe reactions or touching
   // the original temporary customer's makeup, brush progress or dye drafts.
-  async function applyLook(guest) {
+  async function applyLook(guest, preview = !active) {
     const preset = window.DressLabMakeup.presets.find(p => p.id === guest.makeup);
-    rig.arrival = { id: guest.id, preview: !active, hair: guest.hair,
-      makeup: preset?.layers || null, makeupAlpha: [.55, .55] };
+    rig.arrival = { id: guest.id, preview, hair: guest.hair, hairColor: guest.hairColor,
+      ...(guest.cosmetics || { makeup: preset?.layers || null, makeupAlpha: [.55, .55] }) };
     window.dressLabBodyShape?.setShape(guest.body);
     window.DressLabSkinColorWheel?.setHex(guest.skin, false);
     window.dressLabSkinTone?.setColor(guest.skin);
@@ -84,7 +101,7 @@
     });
     $(".file-name").textContent = guest.name;
     $(".file-reason").textContent = visit(guest).reason;
-    $(".file-number").textContent = active ? "진행 중" : "No. 0" + (index + 1) + " / 03";
+    $(".file-number").textContent = active ? "진행 중" : guest.previousId ? "다시 온 손님" : "No. 0" + (index + 1) + " / 03";
     portrait.setAttribute("aria-label", guest.name + "의 모습");
     if (direction && !reduced.matches) {
       paper.getAnimations().forEach(animation => animation.cancel());
@@ -100,7 +117,7 @@
     const crown = guest.hair === "pearl-bun" || active ? 265 : 332;
     photo(portrait, 926 + (head?.neckOffsetY() || 0) - (926 - crown) * size, 732 * size);
     paper.setAttribute("aria-busy", "false");
-    accept.querySelector("span").textContent = active ? "코디 계속하기" : "의뢰 수락하기";
+    accept.querySelector("span").textContent = draft ? "촬영 계속하기" : active ? "코디 계속하기" : "의뢰 수락하기";
     accept.disabled = false;
     save();
   }
@@ -122,6 +139,17 @@
       const [loaded] = await Promise.all([window.DressLabHairCare.ready, wardrobe.collectionReady]);
       hair = window.DressLabHairCare.styles.filter(s => loaded?.includes(s.id)).map(s => s.id);
       available = new Set(wardrobe.getReviewItems().filter(item => item.ready).map(item => item.id));
+      film.bind({ applyLook, save, depart, archive: () => archive, leave: async mode => {
+        if (mode === "camera") {
+          draft = null;
+          await applyLook(active);
+          save();
+        } else {
+          if (mode === "story") pending = null;
+          if (active) await applyLook(active);
+          await showFile();
+        }
+      } });
       readQueue();
       fillQueue();
       ready = true;
@@ -134,13 +162,17 @@
     blinking = window.dressLabEyes?.enabled;
     window.dressLabMotion?.pause(true);
     window.dressLabEyes?.setEnabled(false);
-    window.dressLabEyes?.centerGaze();
+    window.dressLabEyes?.centerGaze(true);
+    if (pending) {
+      await film.story(archive.findIndex(e => e.guest.id === pending));
+      return;
+    }
     await showFile();
     accept.focus({ preventScroll: true });
   }
 
   function turn(step) {
-    if (!step || !ready || active || desk.hidden) return;
+    if (!step || !ready || active || desk.hidden || finish.open) return;
     index = (index + step + queue.length) % queue.length;
     showFile(step);
   }
@@ -176,7 +208,7 @@
 
   accept.addEventListener("click", () => {
     if (!ready) return location.reload();
-    if (accept.disabled || desk.hidden) return;
+    if (accept.disabled || desk.hidden || finish.open) return;
     const accepted = !active;
     const startVisit = accepted || !scene.hasAttribute("data-guest");
     active = queue[index];
@@ -196,8 +228,10 @@
     rooms.setRoom("dress");
     rig.render();
     $(".ui-room-button[data-room=dress]").focus({ preventScroll: true });
+    if (draft) return film.camera(draft);
     if (startVisit) {
-      const text = active.history[0] || visit(active).greeting;
+      const last = archive.find(e => e.guest.id === active.previousId);
+      const text = active.history[0] || (last ? stories.returnLine(last) : visit(active).greeting);
       speak({ text, expression: active.voice === "shy" ? "shy" : "natural" });
     }
     save();
@@ -211,7 +245,7 @@
   }
 
   window.addEventListener("dresslab:wardrobe-change", ({ detail }) => {
-    if (!active || !desk.hidden) return;
+    if (!active || !desk.hidden || finish.open) return;
     if (detail.action === "clear" && !detail.last) return;
     active.outfit = wardrobe.equippedIds;
     if (detail.color) {
@@ -221,13 +255,13 @@
     answer(detail.color ? "dye" : detail.action, detail.id);
   });
   window.addEventListener("dresslab:face-change", ({ detail }) => {
-    if (active && desk.hidden) { active.face = detail.state; save(); }
+    if (active && desk.hidden && !finish.open) { active.face = detail.state; save(); }
   });
   window.addEventListener("dresslab:skin-color-change", ({ detail }) => {
-    if (active && desk.hidden) { active.skin = detail.hex; save(); }
+    if (active && desk.hidden && !finish.open) { active.skin = detail.hex; save(); }
   });
   window.addEventListener("dresslab:body-change", ({ detail }) => {
-    if (active && desk.hidden) { active.body = detail; save(); }
+    if (active && desk.hidden && !finish.open) { active.body = detail; save(); }
   });
   window.addEventListener("dresslab:room-change", ({ detail }) => {
     if (detail.room === "reception" && desk.hidden) openDesk();
@@ -242,18 +276,26 @@
     talk.close();
     answer(question.dataset.ask);
   });
-  $("#send-guest").addEventListener("click", () => {
-    if (!active) return;
-    finish.close();
+  albumButton.addEventListener("click", () => {
+    if (!ready || finish.open || accept.disabled || !archive.length) return;
+    film.album(archive.length-1);
+  });
+
+  function depart() {
+    if (!active || draft?.guest.id !== active.id || draft.shots.length !== 3) return;
+    archive.push(draft);
+    pending = active.id;
+    draft = null;
     const [departed] = queue.splice(index, 1);
     active = null;
     index = 0;
     delete scene.dataset.guest;
+    // Commit the roll and the new queue in the same write before clearing care.
+    fillQueue(departed);
     window.DressLabFacialCare.setCustomer("temporary-customer");
     window.dispatchEvent(new CustomEvent("dresslab:visit-end", { detail: { id: departed.id } }));
-    fillQueue(departed);
     rooms.setRoom("reception");
-  });
+  }
   window.DressLabReception = {
     get active() { return Boolean(active); },
     talk() {
@@ -261,10 +303,13 @@
       talk.showModal();
     },
     finish() {
-      face?.stopSpeaking();
-      $("#finish-title").textContent = active.name + "의 코디를 마칠까?";
-      photo(finish.querySelector("canvas"), 135, 810);
-      finish.showModal();
+      if (!active || finish.open || !desk.hidden) return;
+      if (rooms.current === "care") rooms.setRoom("dress");
+      face?.clearPerformance();
+      const guest = stories.snapshot(active,rig,wardrobe);
+      draft = { guest, shots:[], story:stories.story(guest,wardrobe.getReviewItems(),archive) };
+      save();
+      return film.camera(draft);
     }
   };
   if (rooms.current === "reception") openDesk();

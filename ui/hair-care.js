@@ -64,10 +64,15 @@
     window.DressLabCareRoom?.currentTab === "hair";
   const progress = () => coverage.reduce((a, b) => a + b, 0) / locks.length;
   const validColor = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
-  function currentHair() {
+  function initialHair() {
     const arrival = rig?.arrival;
-    if (arrival && (arrival.preview || (arrival.id === customerId && step === 0 && !progress()))) {
-      return styles.find(s => s.id === arrival.hair) || starter;
+    return arrival && (arrival.preview || (arrival.id === customerId && step === 0 && !progress()))
+      ? arrival : null;
+  }
+  function currentHair() {
+    const arrival = initialHair();
+    if (arrival) {
+      return art.get(arrival.hair)?.item || styles.find(s => s.id === arrival.hair) || starter;
     }
     if (finished()) return styles.find(s => s.id === style);
     if (step === 2) return soaked;
@@ -76,7 +81,7 @@
   const active = () => Boolean(rig && inverse && inSalon() && !styling() && art.has(currentHair().id));
   function getState() {
     return { customerId, phase: styling() ? "style" : brushing() ? "brush" : "care",
-      step, style, color, appearance: currentHair().id,
+      step, style, color: initialHair() ? initialHair().hairColor ?? null : color, appearance: currentHair().id,
       selectedTool: styling() ? style : currentTool().id,
       overallProgress: brushing() ? brushPasses / 2 : (step + progress()) / tools.length,
       hint: error ? "헤어 이미지를 불러오지 못했어. 새로고침해 줘." :
@@ -438,7 +443,7 @@
     braids: "M6 543Q22 534 48 552L63 552Q81 537 106 550L95 593L75 587Q90 603 97 629L77 648Q70 609 58 578H49Q31 613 24 648L7 628Q15 604 30 587L6 591Z " +
       "M555 543Q539 534 515 552L499 552Q478 537 456 551L467 593L486 587Q472 603 466 630L486 648Q491 609 505 578H514Q531 613 538 648L554 627Q547 604 531 587L554 591Z"
   };
-  function tinted(sprite) {
+  function tinted(sprite, color) {
     const { item, img, pixels } = sprite;
     if (!tones[item.id]) return img;
     if (sprite.color === color) return sprite.paint.canvas;
@@ -545,10 +550,12 @@
       ctx.bezierCurveTo(524, 989, 134, 989, 113, 724);
       ctx.clip("evenodd");
     }
-    if (step === 1 && progress() && art.has(soaked.id) && art.has(lather.id)) {
+    const arrival = initialHair();
+    if (!arrival && step === 1 && progress() && art.has(soaked.id) && art.has(lather.id)) {
       drawRinse(ctx);
     } else {
-      ctx.drawImage(color ? tinted(sprite) : sprite.img, sprite.x, sprite.item.y);
+      const dye = arrival ? arrival.hairColor : color;
+      ctx.drawImage(validColor(dye) ? tinted(sprite, dye) : sprite.img, sprite.x, sprite.item.y);
     }
     if (cleansing) {
       ctx.restore();

@@ -233,10 +233,6 @@
 .visit-dialog button { width: 100%; padding: 14px 8px; background: #f9e9df; border-radius: 14px; font-size: 15px; font-weight: 600; margin: 5px auto; }
 .visit-dialog form { display: flex; gap: 8px; }
 .visit-dialog form button { background: transparent; }
-#send-guest { background: var(--berry); color: white; }
-#guest-finish canvas { height: min(48vh, 400px); max-width: 100%; object-fit: contain; }
-#guest-finish p { margin: 8px 0; font-size: 14px; }
-
 /* No changes to the editor, makeup camera or tool hit areas. */
 #artboard:not([data-room="care"]) [data-guest] .ui-dialog {
   left: 45px;

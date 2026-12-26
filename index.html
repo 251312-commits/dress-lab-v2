@@ -25,11 +25,15 @@
   <script src="./ui/dye-workbench.js?v=visits-v1" defer></script>
   <script src="./ui/magic-room.js?v=face-editor-v1-20261128" defer></script>
   <script src="./ui/face-editor.js?v=expression-speech-v1" defer></script>
-  <link rel="stylesheet" href="./ui/reception.css?v=visits-v1">
+  <link rel="stylesheet" href="./ui/reception.css?v=studio-v1">
+  <link rel="stylesheet" href="./ui/studio.css?v=studio-v1">
   <script src="./guests/content.js?v=visits-v1" defer></script>
   <script src="./guests/dialogue.js?v=visits-v1" defer></script>
   <script src="./guests/visits.js?v=visits-v1" defer></script>
-  <script src="./ui/reception.js?v=visits-v1" defer></script>
+  <script src="./guests/stories.js?v=studio-v1" defer></script>
+  <script src="./ui/film-art.js?v=studio-v1" defer></script>
+  <script src="./ui/studio.js?v=studio-v1" defer></script>
+  <script src="./ui/reception.js?v=studio-v1" defer></script>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -119,6 +123,7 @@
       <header class="shop-sign">
         <div class="shop-logo" lang="en"><i></i>Dress Lab<i></i></div>
         <h1>접수실</h1>
+        <button type="button" id="open-album" hidden>세 컷 앨범</button>
       </header>
       <div class="folder">
         <nav class="file-tabs" aria-label="대기 손님"></nav>
@@ -156,22 +161,82 @@
     <button type="button" data-ask="look">지금 코디는 어때요?</button>
     <form method="dialog"><button>닫기</button></form>
   </dialog>
-  <dialog class="visit-dialog" id="guest-finish" aria-labelledby="finish-title">
-    <h2 id="finish-title">코디를 마칠까?</h2>
-    <canvas width="720" height="1800" role="img" aria-label="현재 코디"></canvas>
-    <p>배웅하면 이번 손님의 의뢰가 끝난다.</p>
-    <form method="dialog">
-      <button>더 꾸미기</button>
-      <button id="send-guest" type="button">배웅하기</button>
-    </form>
+  <dialog id="guest-finish" aria-labelledby="film-title" class="film" data-mode="camera">
+    <div class="film-inner">
+      <header class="film-head">
+        <div><small id="film-kicker"></small><h2 id="film-title"></h2></div>
+        <button type="button" id="film-back">더 꾸미기</button>
+      </header>
+      <div class="film-view">
+        <canvas id="film-frame" width="800" height="1000" role="img" aria-label="거울 속 코디"></canvas>
+        <span id="film-count"></span>
+        <span id="film-loading" role="status">사진을 꺼내는 중…</span>
+      </div>
+      <div class="film-controls">
+        <div class="film-roll" aria-label="세 컷 사진">
+          <button type="button" id="shot-0"><canvas width="144" height="180"></canvas><span>01</span></button>
+          <button type="button" id="shot-1"><canvas width="144" height="180"></canvas><span>02</span></button>
+          <button type="button" id="shot-2"><canvas width="144" height="180"></canvas><span>03</span></button>
+          <button type="button" id="film-save" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            세 컷 저장
+          </button>
+        </div>
+        <div class="camera-controls">
+          <div class="film-row film-pose">
+            <button type="button" id="pose-prev" aria-label="이전 포즈">‹</button>
+            <strong id="pose-label" aria-live="polite"></strong>
+            <button type="button" id="pose-next" aria-label="다음 포즈">›</button>
+            <button type="button" id="film-face"></button>
+            <button type="button" id="film-crop"></button>
+          </div>
+          <div class="film-row film-lean">
+            <select id="film-joint" aria-label="포즈 조절 부위">
+              <option value="torso">몸 기울기</option>
+              <option value="shoulderL">왼쪽 어깨</option><option value="shoulderR">오른쪽 어깨</option>
+              <option value="elbowL">왼쪽 팔꿈치</option><option value="elbowR">오른쪽 팔꿈치</option>
+              <option value="wristL">왼쪽 손목</option><option value="wristR">오른쪽 손목</option>
+              <option value="hipL">왼쪽 다리</option><option value="hipR">오른쪽 다리</option>
+              <option value="kneeL">왼쪽 무릎</option><option value="kneeR">오른쪽 무릎</option>
+            </select>
+            <input id="film-lean" aria-label="관절 각도" type="range" min="-12" max="12" step="1" value="0">
+            <output id="lean-value" for="film-lean"></output>
+          </div>
+          <div class="film-row film-actions">
+            <button type="button" id="film-shutter" class="film-primary">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span id="shutter-label">촬영하기</span>
+            </button>
+            <button type="button" id="send-guest" disabled>배웅하기</button>
+          </div>
+        </div>
+        <div class="album-controls">
+          <p id="album-reason"></p>
+          <div class="film-row">
+            <button type="button" id="album-prev" aria-label="이전 의뢰">‹</button>
+            <button type="button" id="replay-story" class="film-primary">뒷이야기 보기</button>
+            <button type="button" id="album-next" aria-label="다음 의뢰">›</button>
+          </div>
+        </div>
+        <div class="story-controls">
+          <div class="story-words" aria-live="polite" aria-atomic="true">
+            <strong id="story-who"></strong><p id="story-line"></p>
+          </div>
+          <div class="film-row">
+            <button type="button" id="story-prev" aria-label="이전 장면">‹</button>
+            <button type="button" id="story-next" class="film-primary">다음 장면</button>
+          </div>
+        </div>
+        <p id="film-warning" role="status" hidden>저장 공간이 부족하거나 차단되어 지금 화면에서만 볼 수 있어요. 세 컷을 내려받아 주세요.</p>
+      </div>
+    </div>
   </dialog>
 
-
   <script src="./rig/skin-tone.js?v=live-skin-png-20261122"></script>
-  <script src="./rig/rig.js?v=spa-v1"></script>
+  <script src="./rig/rig.js?v=studio-v1"></script>
   <script src="./rig/makeup.js?v=makeup-v1"></script>
   <script src="./rig/eye-shapes.js?v=independent-iris-v1"></script>
-  <script src="./rig/eyes.js?v=visits-v1"></script>
+  <script src="./rig/eyes.js?v=studio-v1"></script>
   <script src="./rig/expressions.js?v=makeup-v1"></script>
   <script src="./rig/speech.js?v=expression-speech-v1"></script>
   <script src="./rig/face.js?v=visits-v1"></script>
@@ -183,7 +248,7 @@
   <script src="./rig/debug.js?v=jointcaps-v8-20261122"></script>
   <script src="./ui/makeup.js?v=makeup-v1"></script>
   <script src="./ui/facial-care.js?v=visits-v1"></script>
-  <script src="./ui/hair-care.js?v=visits-v1"></script>
+  <script src="./ui/hair-care.js?v=studio-v1"></script>
   <script src="./ui/relaxation.js?v=visits-v1"></script>
   <script>
     "use strict";
