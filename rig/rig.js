@@ -140,13 +140,16 @@
     }
 
     // Apply local joint rotations in parent -> child order to a single part.
-    render() {
+    render(offsetX = 0) {
       const { ctx, canvas } = this;
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       ctx.save();
+      // The doll normally stands on the left of the editor. Give outstretched
+      // arms equal space on both sides when rendering a studio frame.
+      if (offsetX) ctx.translate(offsetX, 0);
       this.applyRootTransform(ctx);
       let headTransform;
       let elbowCapsDrawn = false;
@@ -223,7 +226,7 @@
 
     // Update every angle + the cartoon bounce transform with one canvas redraw.
     // Root values are in source-image pixels; limits prevent accidental warping.
-    setFrame(pose = {}, root = {}) {
+    setFrame(pose = {}, root = {}, offsetX = 0) {
       for (const [id, joint] of Object.entries(this.config.pivots)) {
         const value = Object.prototype.hasOwnProperty.call(pose, id) ? Number(pose[id]) : 0;
         this.angles[id] = Number.isFinite(value) ? limit(value, joint.min, joint.max) : 0;
@@ -236,7 +239,7 @@
         scaleX: safe(root.scaleX ?? 1, 1, 0.97, 1.03),
         scaleY: safe(root.scaleY ?? 1, 1, 0.97, 1.03)
       };
-      this.render();
+      this.render(offsetX);
     }
 
     setAngle(id, angle) {

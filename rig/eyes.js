@@ -709,11 +709,12 @@
       this.setGaze(nx, ny);
     }
 
-    setGaze(nx, ny) {
+    setGaze(nx, ny, immediate = false) {
       const EYE = this.eye;
       this.targetX = clamp(Number(nx) || 0, -1, 1) * EYE.maxX;
       this.targetY = clamp(Number(ny) || 0, -1, 1) * EYE.maxY;
-      if (this.reduced) {
+      if (this.reduced || immediate) {
+        this.vx = this.vy = this.hvx = this.hvy = 0;
         this.x = this.targetX;
         this.y = this.targetY;
         this.hx = this.x;
@@ -722,7 +723,7 @@
       } else this.ensureFrame();
     }
 
-    centerGaze() { this.setGaze(0, 0); }
+    centerGaze(immediate = false) { this.setGaze(0, 0, immediate); }
 
     pointerDown(event) {
       if (event.button != null && event.button !== 0) return;
