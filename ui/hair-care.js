@@ -65,6 +65,10 @@
   const progress = () => coverage.reduce((a, b) => a + b, 0) / locks.length;
   const validColor = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
   function currentHair() {
+    const arrival = rig?.arrival;
+    if (arrival && (arrival.preview || (arrival.id === customerId && step === 0 && !progress()))) {
+      return styles.find(s => s.id === arrival.hair) || starter;
+    }
     if (finished()) return styles.find(s => s.id === style);
     if (step === 2) return soaked;
     return step === 1 || progress() >= .55 ? lather : starter;
@@ -262,6 +266,11 @@
     treat(x, y, 1);
     finishPass();
     save();
+  });
+  window.addEventListener("dresslab:visit-end", ({ detail }) => {
+    if (detail.id !== customerId && detail.id.startsWith("guest-")) {
+      try { localStorage.removeItem(storageKey(detail.id)); } catch (_) {}
+    }
   });
   window.addEventListener("dresslab:facial-state", ({ detail }) => {
     if (!detail?.customerId || detail.customerId === customerId) return;
@@ -579,7 +588,7 @@
     rig = renderer;
     shape = bodyShape;
     rig.hair = { draw };
-    for (const item of [starter, lather, soaked, ...styles]) {
+    const loading = [starter, lather, soaked, ...styles].map(item => new Promise(resolve => {
       const img = new Image();
       img.onload = () => {
         const ctx = surface(img.width, img.height);
@@ -587,10 +596,12 @@
         const pixels = ctx.getImageData(0, 0, img.width, img.height);
         art.set(item.id, { item, img, x: 329 - img.width / 2, pixels });
         update();
+        resolve(item.id);
       };
-      img.onerror = () => { error = true; update(); };
+      img.onerror = () => { error = true; update(); resolve(null); };
       img.src = item.image;
-    }
+    }));
+    window.DressLabHairCare.ready = Promise.all(loading);
   }
   window.DressLabHairCare = { bind, getState, selectStyle, setColor, tools, styles, brushTool, colors };
 })();

@@ -273,6 +273,12 @@
     if (!active()) clearWork();
     sync();
   };
+  window.addEventListener("dresslab:visit-start", () => {
+    clearWork();
+    drafts.clear();
+    itemId = null;
+    sync();
+  });
   window.addEventListener("dresslab:room-change", navigationChanged);
   window.addEventListener("dresslab:dress-tab-change", navigationChanged);
   window.addEventListener("dresslab:outfit-selection-change", sync);

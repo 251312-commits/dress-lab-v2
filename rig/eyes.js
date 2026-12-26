@@ -621,7 +621,8 @@
       const expression = this.rig.face?.visualExpression;
       const art = window.DressLabExpressions;
       const cosmetics = window.DressLabMakeupArt;
-      const makeup = this.rig.facialCare?.makeup;
+      const care = this.rig.facialCare?.cosmetics || this.rig.facialCare;
+      const makeup = care?.makeup;
       for (let i = 0; i < this.eyeParts.length; i++) {
         const part = this.eyeParts[i];
         const cx = BOX.x + part.sclera.cx, cy = BOX.y + part.sclera.cy;
@@ -630,7 +631,7 @@
         ctx.translate(targetX, cy - this.appearance.eyeY);
         ctx.scale(scaleX, scaleY);
         const lid = expression ? (i ? expression.right : expression.left) : 0;
-        const alpha = makeup ? this.rig.facialCare.makeupAlpha[i] : 0;
+        const alpha = makeup ? care.makeupAlpha[i] : 0;
         if (makeup?.shadow) {
           ctx.save();
           ctx.scale(i ? -1 : 1, 1);

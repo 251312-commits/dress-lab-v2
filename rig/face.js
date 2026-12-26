@@ -308,7 +308,7 @@
       ctx.save();
       ctx.translate(328.6, 888);
       ctx.scale(this.state.mouthSize / 100, this.state.mouthSize / 100);
-      const care = this.rig.facialCare;
+      const care = this.rig.facialCare?.cosmetics || this.rig.facialCare;
       const lip = care?.makeup?.lip;
       const opacity = lip ? (care.makeupAlpha[0] + care.makeupAlpha[1]) * lip.intensity / 200 : 0;
       drawMouth(ctx, this.visualMouth, lip, opacity);

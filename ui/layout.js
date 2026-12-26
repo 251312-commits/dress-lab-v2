@@ -57,7 +57,7 @@
   ].join("")).join("");
 
   overlay.innerHTML = [
-    '<div class="ui-scene" id="ui-scene" aria-label="Dress Lab V2 인터페이스 배치 미리보기">',
+    '<div class="ui-scene" id="ui-scene" aria-label="Dress Lab V2">',
       symbols,
 
       '<section class="ui-dialog" aria-label="대화창">',
@@ -105,7 +105,7 @@
       '<nav class="ui-rooms" aria-label="방 이동">',
         rooms.map(([id, label]) => [
           '<button type="button" class="ui-room-button" data-room="', id, '"',
-            id === "dress" ? ' aria-current="page"' : '', '>', label, '</button>'
+            id === "reception" ? ' aria-current="page"' : '', '>', label, '</button>'
         ].join("")).join(""),
       '</nav>',
       '<p class="sr-only" role="status" id="ui-selection-status" aria-live="polite"></p>',
@@ -118,6 +118,16 @@
   window.addEventListener("dresslab:speech", event => {
     const { phase, text, index } = event.detail;
     const playing = phase === "start" || phase === "progress";
+    if (window.DressLabReception?.active) {
+      if (phase === "start") selectionStatus.textContent = text;
+      // Client responses fit in full. Long custom lines in the face editor
+      // retain their scrolling preview during an appointment.
+      if (text.length > 36) {
+        const visible = Array.from(text.slice(0, index));
+        bubble.textContent = visible.length > 32 ? "…" + visible.slice(-31).join("") : visible.join("");
+      } else if (phase === "start") bubble.textContent = text;
+      return;
+    }
     talk.textContent = playing ? "말하기 멈춤" : "대화하기";
     // Use a short moving window so longer scripted lines fit above the hair.
     const visible = Array.from(text.slice(0, index));
@@ -166,7 +176,7 @@
   function setRoom(id) {
     if (!validRooms.has(id)) return false;
     scene.dataset.room = id;
-    bubble.textContent = "대화창";
+    if (!window.DressLabReception?.active) bubble.textContent = "대화창";
     artboard.dataset.room = id; // Care Room portrait crop follows existing navigation.
     const tabConfig = id === "magic" ? magicTabs : tabs;
     overlay.querySelectorAll(".ui-tabs__button").forEach((button, index) => {
@@ -175,7 +185,7 @@
       button.textContent = label;
       button.setAttribute("aria-label", label);
     });
-    setTab(tabConfig[0][0]);
+    setTab(id === "dress" && window.DressLabReception?.active ? "clothes" : tabConfig[0][0]);
     overlay.querySelectorAll(".ui-room-button").forEach(button => {
       if (button.dataset.room === id) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
@@ -185,8 +195,10 @@
     }));
     return true;
   }
-  const requestedRoom = new URLSearchParams(window.location.search).get("room");
-  setRoom(validRooms.has(requestedRoom) ? requestedRoom : "dress");
+  const params = new URLSearchParams(window.location.search);
+  const requestedRoom = params.get("room");
+  const debug = ["rig","motions","body","shape"].some(key => params.get(key) === "1") || params.has("motion");
+  setRoom(validRooms.has(requestedRoom) ? requestedRoom : debug ? "dress" : "reception");
   window.DressLabRooms = {
     get current() { return scene.dataset.room; },
     get currentDressTab() { return scene.dataset.dressTab || "color"; },
@@ -194,8 +206,6 @@
     setTab
   };
 
-  // Room buttons now reveal a real Magic Room shape panel. Other game rooms
-  // keep their current prototype state without gaining invented game logic.
   overlay.addEventListener("click", (event) => {
     const tab = event.target.closest(".ui-tabs__button");
     if (tab) {
@@ -212,13 +222,14 @@
     }
 
     if (event.target.closest("#ui-action-dialog")) {
+      if (window.DressLabReception?.active) return window.DressLabReception.talk();
       if (window.DressLabFaceEditor?.face) window.DressLabFaceEditor.previewLine();
       else bubble.textContent = "얼굴을 불러오는 중이야.";
       return;
     }
     if (event.target.closest("#ui-action-next")) {
-      window.dressLabFace?.stopSpeaking();
-      bubble.textContent = "완료 기능은 아직 연결되지 않았어.";
+      if (window.DressLabReception?.active) return window.DressLabReception.finish();
+      setRoom("reception");
       return;
     }
 

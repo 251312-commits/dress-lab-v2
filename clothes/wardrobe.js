@@ -163,11 +163,21 @@
         error: this.loadErrors[id] || null };
     }
 
-    // Read-only metadata for the temporary review panel.
+    // Restore all layers in one frame. Browsing a file is not a dressing action.
+    restoreLook(ids, dyes = {}) {
+      this.layers = [...new Set(ids)].filter(id => this.garmentFor(id)?.ready);
+      for (const [id, garment] of this.garments) {
+        garment.equipped = this.layers.includes(id);
+        garment.color = normalizeColor(dyes[id]) || this.defaultColor(id);
+      }
+      this.rig.render();
+    }
+
+    // Read-only metadata for both the review and customer reactions.
     getReviewItems() {
-      return catalog.map(({ id }) => {
+      return catalog.map(({ id, slot }) => {
         const item = this.garmentFor(id).item;
-        return { ...this.getItemState(id), params: { ...item?.params },
+        return { ...this.getItemState(id), slot, params: { ...item?.params },
           tags: Array.isArray(item?.tags) ? [...item.tags] : [] };
       });
     }
@@ -302,11 +312,12 @@
       if (!garment?.ready) return false;
       const equipped = Boolean(value);
       if (garment.equipped === equipped && (!equipped || this.layers.at(-1) === id)) return true;
+      const action = !equipped ? "remove" : garment.equipped ? "raise" : "wear";
       this.layers = this.layers.filter(current => current !== id);
       if (equipped) this.layers.push(id);
       garment.equipped = equipped;
       this.rig.render();
-      window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail: { id, equipped } }));
+      window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail: { id, equipped, action } }));
       return true;
     }
 
@@ -316,7 +327,7 @@
       for (const id of removed) this.garmentFor(id).equipped = false;
       this.rig.render();
       for (const id of removed) {
-        window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail: { id, equipped: false } }));
+        window.dispatchEvent(new CustomEvent("dresslab:wardrobe-change", { detail: { id, equipped: false, action: "clear", last: id === removed.at(-1) } }));
       }
     }
 
