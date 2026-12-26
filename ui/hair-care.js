@@ -22,7 +22,17 @@
   const styles = [
     ["bob", "별핀 단발", 439], ["buns", "트윈 번", 405],
     ["hime", "히메컷", 438], ["waves", "허니 웨이브", 427],
-    ["braids", "땋은 양갈래", 437]
+    ["braids", "땋은 양갈래", 437],
+    ["pixie","실버 픽시",403],
+    ["twin-flip","리본 트윈",429],
+    ["daisy","꽃 땋은 머리",398],
+    ["drills","로즈 롤",431],
+    ["pearl-bun","진주 번",321],
+    ["rose-long","로즈 롱",434],
+    ["curly","구름 단발",427],
+    ["jelly","젤리피시",433],
+    ["wolf","울프컷",421],
+    ["bubble","버블 양갈래",429]
   ].map(([id, label, y]) => ({ id, label, y, image: asset(id) }));
 
   // Coverage samples are on the crown, bangs and both sides, never the face.
@@ -387,10 +397,31 @@
   // these separately so black hair can go blonde and blonde can go black.
   const tones = {
     bob: [24, 71, 208], buns: [36, 149, 246], hime: [26, 70, 193],
-    waves: [62, 168, 247], braids: [43, 147, 241]
+    waves: [62, 168, 247], braids: [43, 147, 241],
+    "pixie": [77,167,247],
+    "twin-flip": [50,111,223],
+    "daisy": [32,81,249],
+    "drills": [37,158,231],
+    "pearl-bun": [45,85,230],
+    "rose-long": [21,52,195],
+    "curly": [99,185,250],
+    "jelly": [92,172,244],
+    "wolf": [49,93,202],
+    "bubble": [62,123,228]
   };
   // Pin and ribbon outlines in each WebP's own pixel coordinates.
   const accessories = {
+    "twin-flip": "M85 79Q92 23 131 34Q159 36 165 87L151 110L159 202L127 199L100 308L89 279L70 284L106 191L86 183Q95 143 140 95L128 84Z " +
+      "M553 79Q546 23 507 34Q479 36 473 87L487 110L479 202L511 199L538 308L549 279L568 284L532 191L552 183Q543 143 498 95L510 84Z",
+    daisy: "M26 209a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z M108 95a25 25 0 1 0 50 0a25 25 0 1 0 -50 0Z " +
+      "M240 49a27 27 0 1 0 54 0a27 27 0 1 0 -54 0Z M404 121a25 25 0 1 0 50 0a25 25 0 1 0 -50 0Z M481 242a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z",
+    drills: "M50 114Q74 91 111 97Q95 64 136 4Q171 23 186 52L141 88L118 108L126 232L98 214L62 224L80 167Z " +
+      "M596 114Q572 91 535 97Q551 64 510 4Q475 23 460 52L505 88L528 108L520 232L548 214L584 224L566 167Z",
+    "pearl-bun": "M158 120Q262 54 375 119L366 131Q262 80 167 132Z",
+    "rose-long": "M69 276Q65 237 102 212Q131 196 143 230Q149 263 118 281L139 302L123 319L105 301L106 352L93 343L86 358L83 321L61 366L53 348L43 351L52 301Z " +
+      "M506 276Q510 237 473 212Q444 196 432 230Q426 263 457 281L436 302L452 319L470 301L469 352L482 343L489 358L492 321L514 366L522 348L532 351L523 301Z",
+    bubble: "M74 378L84 392L98 393L89 407L91 423L74 416L57 423L60 406L50 393L68 392Z " +
+      "M473 378L483 392L497 393L488 407L490 423L473 416L456 423L459 406L449 393L467 392Z",
     bob: "M442 168L455 183L471 181L464 199L470 217L454 214L440 227L437 206L421 197L438 188Z " +
       "M466 218L473 228L483 229L478 240L480 255L469 251L459 259L458 245L450 235L461 231Z",
     buns: "M23 234Q37 209 58 187Q48 174 44 155Q59 132 87 130L103 119Q130 86 163 88Q175 88 169 128Q163 142 105 144Q97 181 95 226L71 239L83 174Q52 221 39 260Z " +
@@ -457,7 +488,8 @@
     if (!inSalon()) return;
     // Keep all styles in view even after changing head size and neck length.
     const zoom = 1.83 / scale;
-    const top = 530 - zoom * (jawY + shift + (389 - jawY) * scale);
+    const crown = Math.min(389, item.y + 38);
+    const top = 530 - zoom * (jawY + shift + (crown - jawY) * scale);
     const camera = "translate(" + (canvas.width / 2 - x * zoom) * 100 / canvas.width +
       "%, " + top * 100 / canvas.height + "%) scale(" + zoom + ")";
     if (canvas.style.getPropertyValue("--hair-camera") !== camera) {

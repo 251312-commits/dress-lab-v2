@@ -64,6 +64,7 @@ Object.assign(wardrobe, { ready: true, equipped: true,
 Object.assign(wardrobe.pants, { ready: true, equipped: true,
   item: { name: 'Pants', color: '#4C4E58' },
   parts: [{ image: trousers, x: 12, y: 30, joint: null }] });
+wardrobe.layers.push(PANTS, TEE);
 const originalShirt = [...shirt.pixels], originalTrousers = [...trousers.pixels];
 const pixel = (image, index) => [...image.pixels.slice(index * 4, index * 4 + 4)];
 

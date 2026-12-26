@@ -154,9 +154,8 @@ async function finishWithKeyboard() {
   assert.equal(await card(TEE).getAttribute('aria-pressed'), 'true');
   await card(TEE).click();
   assert.equal((await outfit(TEE)).equipped, false);
-  assert.equal(await slot('upper').isDisabled(), true);
-  assert.equal(await page.locator(slotCanvas('upper')).isVisible(), false);
-  assert.equal(await slot('upper').getAttribute('data-equipped-item'), null);
+  assert.equal(await slot('upper').count(), 0);
+  assert.equal(await page.locator('.ui-outfit-item:disabled').count(), 5);
   await card(TEE).click();
   assert.equal((await outfit(TEE)).equipped, true);
   assert.equal(await slot('upper').getAttribute('data-equipped-item'), TEE);
@@ -250,8 +249,8 @@ async function finishWithKeyboard() {
   await tab('clothes');
   await card(PANTS).click();
   assert.equal((await outfit(PANTS)).equipped, false);
-  assert.equal(await slot('lower').isDisabled(), true);
-  assert.equal(await page.locator(slotCanvas('lower')).isVisible(), false);
+  assert.equal(await slot('lower').count(), 0);
+  assert.equal(await page.locator('.ui-outfit-item:disabled').count(), 5);
   await card(PANTS).click();
   await tab('color');
   assert.equal((await outfit(PANTS)).equipped, true);
@@ -272,6 +271,36 @@ async function finishWithKeyboard() {
   assert.deepEqual(await pixels(slotCanvas('upper')), redSlot);
   assert.equal((await outfit(PANTS)).color, pantsColor);
   assert.equal(await page.evaluate(() => window.dressLabSkinTone.getColor()), skinInitial);
+  // Two visible rows stay fixed when the player adds a seventh layer.
+  await tab('clothes');
+  const filter = name => page.locator('[data-category="' + name + '"]').tap();
+  const grid = page.locator('.ui-outfit-grid');
+  const bounds = await grid.boundingBox();
+  for (const [group, id] of [['upper','thunder-tee'], ['outer','varsity'],
+    ['socks','stripe-socks'], ['shoes','combat'], ['hat','beret']]) {
+    await filter(group);
+    await card(id).tap();
+  }
+  assert.equal(await grid.locator('[data-equipped-item]').count(), 7);
+  assert.equal(await slot('upper').count(), 2);
+  assert.deepEqual(await grid.boundingBox(), bounds);
+  assert.ok(await grid.evaluate(el => el.scrollHeight > el.clientHeight));
+  const point = y => [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * y, id: 1 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(.9) });
+  for (const y of [.77, .61, .45, .3, .17, .07]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(y) });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForFunction(() => document.querySelector('.ui-outfit-grid').scrollTop > 0);
+  await snapshot('06-seven-layers');
+  const last = grid.locator('[data-equipped-item]').last();
+  const id = await last.getAttribute('data-equipped-item');
+  await last.tap();
+  assert.equal(await grid.locator('[data-equipped-item]').first().getAttribute('data-equipped-item'), id);
+  assert.equal(await grid.evaluate(el => el.scrollTop), 0);
+  await page.locator('#ui-wardrobe-clear').tap();
+  assert.equal(await grid.locator('[data-equipped-item]').count(), 0);
+  assert.equal(await grid.evaluate(el => el.scrollHeight), await grid.evaluate(el => el.clientHeight));
   assert.deepEqual(errors, [], 'There must be no uncaught browser errors');
   const unexpectedMissing = [...missing].filter(url => !url.startsWith('/assets/care/') && url !== '/favicon.ico');
   assert.deepEqual(unexpectedMissing, [], 'Required dress assets must all load');

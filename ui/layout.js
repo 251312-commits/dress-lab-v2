@@ -32,14 +32,6 @@
     ["skin", "피부톤"],
     ["face", "얼굴"]
   ];
-  const outfitSlots = [
-    ["upper", "상의"],
-    ["accessory", "장식"],
-    ["belt", "벨트"],
-    ["lower", "하의"],
-    ["shoes", "신발"],
-    ["extra", "기타"]
-  ];
   const rooms = [
     ["reception", "접수실"],
     ["care", "케어룸"],
@@ -89,15 +81,9 @@
         '<section class="ui-preview" aria-label="의상 염색 작업대"></section>',
         '<section class="ui-wardrobe-panel" aria-label="옷 고르기"></section>',
 
-        '<h2 class="ui-outfit-heading">현재 착용중</h2>',
-        '<div class="ui-outfit-grid" role="group" aria-label="현재 착용 중인 옷">',
-          outfitSlots.map(([id, label]) => [
-            '<button type="button" class="ui-outfit-item" data-outfit-slot="', id,
-              '" aria-label="', label, ' 비어 있음" aria-pressed="false" disabled>',
-              '<canvas class="ui-outfit-item__art" width="126" height="156" aria-hidden="true" hidden></canvas>',
-            '</button>'
-          ].join("")).join(""),
-        '</div>',
+        '<h2 class="ui-outfit-heading">현재 착용중<span class="ui-outfit-count"></span>',
+          '<small class="ui-outfit-hint"></small></h2>',
+        '<div class="ui-outfit-grid" role="group" aria-label="현재 착용 중인 옷"></div>',
       '</aside>',
 
       '<nav class="ui-tabs" aria-label="편집 카테고리">',

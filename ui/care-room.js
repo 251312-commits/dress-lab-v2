@@ -115,7 +115,8 @@
     facialPhase() === "makeup" ? makeupTools :
     facialPhase() === "removal" ? facialTools.filter(tool => tool.id === "towel") : facialTools;
   const maxScroll = () => Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-  const pageOffsets = () => Array.from({ length: Math.ceil(currentTools().length / 3) },
+  const pageSize = () => selectedTab === "hair" && hairState.phase === "style" ? 5 : 3;
+  const pageOffsets = () => Array.from({ length: Math.ceil(currentTools().length / pageSize()) },
     (_, index) => Math.min(maxScroll(), index * viewport.clientWidth));
   function currentPage() {
     return pageOffsets().reduce((nearest, offset, index, offsets) =>
@@ -139,7 +140,7 @@
   }
   function updateShelfControls() {
     const maximum = maxScroll();
-    const overflow = !editingMakeup() && currentTools().length > 3 && maximum > 1;
+    const overflow = !editingMakeup() && currentTools().length > pageSize() && maximum > 1;
     previous.hidden = next.hidden = pages.hidden = !overflow;
     previous.disabled = viewport.scrollLeft <= 2;
     next.disabled = viewport.scrollLeft >= maximum - 2;
@@ -247,7 +248,7 @@
     careRoom.dataset.hairPhase = hairState.phase;
     careRoom.dataset.facialPhase = facialPhase();
     const tools = currentTools();
-    shelf.dataset.sliding = String(!editingMakeup() && tools.length > 3);
+    shelf.dataset.sliding = String(!editingMakeup() && tools.length > pageSize());
     viewport.setAttribute("aria-label", editingMakeup() ? "메이크업 도구" : selectedTab === "hair" && hairState.phase === "style"
       ? "헤어스타일 선택" : tabs.find(([id]) => id === selectedTab)[1] + " 도구");
     viewport.innerHTML = tools.map(tool => [
@@ -260,10 +261,14 @@
         '</button>',
       '</div>'
     ].join("")).join("");
-    const pageCount = Math.ceil(tools.length / 3);
-    pages.innerHTML = !editingMakeup() && tools.length > 3
+    const pageCount = Math.ceil(tools.length / pageSize());
+    pages.innerHTML = !editingMakeup() && tools.length > pageSize()
       ? '<span class="ui-care-shelf-page"></span>'.repeat(pageCount) : "";
     viewport.scrollLeft = scrollByTab.get(selectedTab) || 0;
+    if (selectedTab === "hair" && hairState.phase === "style") {
+      const index = tools.findIndex(item => item.id === hairState.style);
+      if (index >= 0) scrollShelf(Math.floor(index / pageSize()) * viewport.clientWidth, false);
+    }
     syncToolSelection();
     updateShelfControls();
   }

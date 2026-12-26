@@ -317,6 +317,14 @@
   grid-template-columns: repeat(3, 138px);
   grid-auto-rows: 172px;
   gap: 39px 29px;
+  width: 482px;
+  height: 383px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  pointer-events: auto;
+  scrollbar-width: thin;
 }
 .ui-outfit-item {
   width: 138px;
