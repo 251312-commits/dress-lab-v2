@@ -451,6 +451,20 @@
       return { x, y };
     }
 
+    // Keep the v4 grid and saved droplets in their original coordinates.
+    // With bangs held back, map its upper half below the band, and use the
+    // inverse for touches. Cheeks, eyes and makeup removal never move.
+    foreheadY(y, inverse = false) {
+      if (y >= FACE.y || !this.active || this.phase !== "initial" || !this.rig.hair) return y;
+      return FACE.y + (y - FACE.y) * (inverse ? 1 / .68 : .68);
+    }
+
+    treatmentPoint(clientX, clientY) {
+      const point = this.clientToFace(clientX, clientY);
+      if (point) point.y = this.foreheadY(point.y, true);
+      return point;
+    }
+
     deposit(id, point) {
       const product = this.products[id];
       // Nearby drops share a puddle, keeping the drawing compact without a
@@ -473,7 +487,7 @@
     pointerDown(event) {
       if (!this.active || this.phase !== "initial" || event.isPrimary === false || this.pointerId !== null ||
           (event.button !== undefined && event.button !== 0)) return;
-      const point = this.clientToFace(event.clientX, event.clientY);
+      const point = this.treatmentPoint(event.clientX, event.clientY);
       if (!point || !isFace(point.x, point.y)) return;
       event.preventDefault();
       this.pointerId = event.pointerId;
@@ -514,10 +528,10 @@
       const stroke = this.stroke;
       if (!this.active || !stroke || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       const now = performance.now();
-      const point = this.clientToFace(event.clientX, event.clientY);
+      const point = this.treatmentPoint(event.clientX, event.clientY);
       // Both positions use the current rig transform. Idle head animation does
       // not become an extra rubbing gesture beneath a stationary finger.
-      const previous = this.clientToFace(stroke.clientX, stroke.clientY);
+      const previous = this.treatmentPoint(stroke.clientX, stroke.clientY);
       const pixelsMoved = Math.hypot(event.clientX - stroke.clientX, event.clientY - stroke.clientY);
       const elapsed = clamp(now - stroke.time, 0, 80) / 1000;
       stroke.clientX = event.clientX;
@@ -835,7 +849,7 @@
       if (dot.amount <= VISIBLE.dot) return;
       const radius = DROP_RADIUS[id] * Math.pow(Math.min(dot.amount, 3), 0.36);
       ctx.save();
-      ctx.translate(dot.x, dot.y);
+      ctx.translate(dot.x, this.foreheadY(dot.y));
       ctx.fillStyle = id === "serum" ? "rgba(229,165,185,.8)" : id === "cream" ? "#fff4e5" : "#f7fffd";
       ctx.strokeStyle = id === "serum" ? "rgba(186,123,147,.4)" : "rgba(168,162,151,.36)";
       ctx.lineWidth = 1.2;
@@ -852,18 +866,22 @@
       ctx.restore();
     }
 
+    // Share one jaw-anchored close-up between all three face views.
+    frameHead(property, center, bottom, magnification) {
+      const shape = this.bodyShape;
+      if (!shape?.headNeckAnchors) return;
+      const { x, jawY } = shape.headNeckAnchors;
+      const zoom = magnification * 100 / shape.head;
+      const top = bottom - (jawY + shape.neckOffsetY()) * zoom;
+      const camera = "translate(" + (center - x * zoom) * 100 / canvas.width + "%, " +
+        top * 100 / canvas.height + "%) scale(" + zoom + ")";
+      if (canvas.style.getPropertyValue(property) !== camera) canvas.style.setProperty(property, camera);
+    }
+
     draw(ctx) {
-      if (this.phase === "makeup" && this.bodyShape?.headNeckAnchors) {
-        // Frame the face left of the palette at any head size or neck length.
-        const { x, jawY } = this.bodyShape.headNeckAnchors;
-        const zoom = 2.19 * 100 / this.bodyShape.head;
-        const top = 1480 - (jawY + this.bodyShape.neckOffsetY()) * zoom;
-        const camera = "translate(" + (465 - x * zoom) * 100 / canvas.width + "%, " +
-          top * 100 / canvas.height + "%) scale(" + zoom + ")";
-        if (canvas.style.getPropertyValue("--makeup-camera") !== camera) {
-          canvas.style.setProperty("--makeup-camera", camera);
-        }
-      }
+      if (this.rig.relaxation?.active) this.frameHead("--spa-camera", canvas.width / 2, 1510, 1.94);
+      else if (this.active) this.frameHead("--facial-camera", canvas.width / 2, 1560, 2.05);
+      else if (this.phase === "makeup") this.frameHead("--makeup-camera", 465, 1480, 2.19);
       if (!this.active && !this.makeup) return;
       ctx.save();
       const shape = this.bodyShape;
@@ -881,7 +899,7 @@
       CELLS.forEach((cell, index) => {
         if (this.dirt[index] > VISIBLE.dirt) {
           ctx.fillStyle = "rgba(166,127,119," + this.dirt[index] * .3 + ")";
-          ctx.beginPath(); ctx.ellipse(cell.x + 3, cell.y - 2, 9, 6, .3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(cell.x + 3, this.foreheadY(cell.y) - 2, 9, 6, .3, 0, Math.PI * 2); ctx.fill();
         }
         // Hydration and massage are care state, not permanent white paint.
         // Once a product is absorbed, the original selected skin tone shows.
@@ -891,26 +909,26 @@
           const product = this.products[id];
           product.film.forEach((amount, index) => {
             if (amount <= VISIBLE.film) return;
-            const cell = CELLS[index];
+            const cell = CELLS[index], y = this.foreheadY(cell.y);
             ctx.save();
             ctx.beginPath();
             if (id === "cleanser") {
               ctx.globalAlpha = clamp(amount * 12, 0, .85);
               ctx.fillStyle = "#f5fffc";
-              ctx.arc(cell.x - 7, cell.y, 16, 0, Math.PI * 2);
-              ctx.arc(cell.x + 7, cell.y + 3, 15, 0, Math.PI * 2);
-              ctx.arc(cell.x, cell.y - 8, 17, 0, Math.PI * 2);
+              ctx.arc(cell.x - 7, y, 16, 0, Math.PI * 2);
+              ctx.arc(cell.x + 7, y + 3, 15, 0, Math.PI * 2);
+              ctx.arc(cell.x, y - 8, 17, 0, Math.PI * 2);
             } else {
               // A thin film spreads softly and becomes transparent as its
               // local material is absorbed. It never stains the base image.
               const radius = 32 + 12 * (1 - clamp(amount / 0.15, 0, 1));
               const alpha = clamp(amount * 6, 0, id === "serum" ? 0.5 : 0.65);
               const color = id === "serum" ? "235,194,208" : "255,246,233";
-              const film = ctx.createRadialGradient(cell.x, cell.y, 0, cell.x, cell.y, radius);
+              const film = ctx.createRadialGradient(cell.x, y, 0, cell.x, y, radius);
               film.addColorStop(0, "rgba(" + color + "," + alpha + ")");
               film.addColorStop(1, "rgba(" + color + ",0)");
               ctx.fillStyle = film;
-              ctx.arc(cell.x, cell.y, radius, 0, Math.PI * 2);
+              ctx.arc(cell.x, y, radius, 0, Math.PI * 2);
             }
             ctx.fill();
             ctx.restore();

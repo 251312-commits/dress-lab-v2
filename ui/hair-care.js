@@ -469,8 +469,55 @@
     return paint.canvas;
   }
 
+  // Sweep the fringe behind the seam just above the care area (y=583)
+  // without modifying the hairstyle, dye cache, foam or saved wash coverage.
+  function bandArc(ctx) {
+    ctx.moveTo(113, 724);
+    ctx.ellipse(329, 724, 216, 163, 0, Math.PI, 2 * Math.PI);
+  }
+  function headband(ctx) {
+    ctx.save();
+    ctx.beginPath();
+    bandArc(ctx);
+    ctx.lineCap = "round";
+    const cloth = ctx.createLinearGradient(0, 538, 0, 745);
+    cloth.addColorStop(0, "#ffeddd");
+    cloth.addColorStop(.35, "#ffd3c8");
+    cloth.addColorStop(1, "#da8892");
+    for (const [width, color] of [[48, "#874851"], [42, cloth], [29, "#fff6e6"], [24, "#f6a6a3"]]) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    ctx.setLineDash([5, 8]);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#fff3db";
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Offset flower stitched to the band.
+    ctx.translate(179, 606);
+    ctx.strokeStyle = "#a45f56";
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.ellipse(0, -23, 12, 22, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#fffbeb";
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffc05a";
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-4, -6, 6, 4, -.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff5bf";
+    ctx.fill();
+    ctx.restore();
+  }
+
   function draw(ctx) {
-    if (rig.facialCare?.active) return; // Leave the forehead clear for cleansing.
     const item = currentHair();
     const sprite = art.get(item.id) || art.get(starter.id);
     if (!sprite) return;
@@ -480,10 +527,23 @@
     ctx.translate(x, jawY + shift);
     ctx.scale(scale, scale);
     ctx.translate(-x, -jawY);
+    const cleansing = rig.facialCare?.active;
+    if (cleansing) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-500, 0, 1800, 2000);
+      bandArc(ctx);
+      ctx.bezierCurveTo(524, 989, 134, 989, 113, 724);
+      ctx.clip("evenodd");
+    }
     if (step === 1 && progress() && art.has(soaked.id) && art.has(lather.id)) {
       drawRinse(ctx);
     } else {
       ctx.drawImage(color ? tinted(sprite) : sprite.img, sprite.x, sprite.item.y);
+    }
+    if (cleansing) {
+      ctx.restore();
+      headband(ctx);
     }
     if (!inSalon()) return;
     // Keep all styles in view even after changing head size and neck length.

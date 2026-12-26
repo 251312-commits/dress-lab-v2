@@ -1,4 +1,4 @@
-/* Shared tabs, tool selection and gestures for hair and facial care. */
+/* Shared tabs, tool selection and gestures for the three care stations. */
 (() => {
   "use strict";
   const scene = document.getElementById("ui-scene");
@@ -10,20 +10,20 @@
   ].map(([id, label]) => ({ id, label,
     image: "./assets/care/facial/" + (id === "roller" ? "roller-v2" : id) + ".png" }));
   const makeupTools = window.DressLabMakeup.tools;
-  const placeholders = ["1", "2", "3"].map(id => ({ id, label: "도구 " + id }));
+  const spa = window.DressLabRelaxation;
+  let spaState = spa.getState();
   const hair = window.DressLabHairCare;
   let hairState = hair.getState();
   const initialFacialState = window.DressLabFacialCare?.getState?.() || null;
   const initialFacialTool = facialTools.some(tool => tool.id === initialFacialState?.selectedTool)
     ? initialFacialState.selectedTool : "cleanser";
-  const selectionByTab = new Map([["hair", hairState.selectedTool], ["facial", initialFacialTool], ["relaxation", null]]);
+  const selectionByTab = new Map([["hair", hairState.selectedTool], ["facial", initialFacialTool], ["relaxation", spaState.selectedTool]]);
   const scrollByTab = new Map(tabs.map(([key]) => [key, 0]));
   let selectedTab = initialFacialState?.phase && initialFacialState.phase !== "initial" ? "facial" : "hair";
-  let dialogueOpen = false;
   let facialState = initialFacialState;
   const facialPhase = () => facialState?.phase || "initial";
   const isTreatment = () => selectedTab === "hair" ? hairState.phase !== "style" :
-    selectedTab === "facial" && facialPhase() !== "makeup";
+    selectedTab === "relaxation" || facialPhase() !== "makeup";
   const editingMakeup = () => selectedTab === "facial" && facialPhase() === "makeup";
   let previousRoom = scene.dataset.room;
   if (facialPhase() === "makeup") selectionByTab.set("facial", null);
@@ -52,13 +52,15 @@
         '<input type="color" aria-label="헤어 색상 직접 고르기" value="#815044">',
       '</label>',
     '</div>',
-    '<section class="ui-care-dialog" aria-label="케어룸 대화창">',
-      '<svg viewBox="0 0 1129 420" preserveAspectRatio="none" aria-hidden="true">',
-        '<path d="M4 4 H1125 V373 H648 L565 417 L481 373 H4 Z"></path>',
+    '<div class="ui-spa-reaction" role="status" hidden></div>',
+    '<button type="button" class="ui-spa-volume" hidden>',
+      '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">',
+        '<path d="M4 12h5l7-6v20l-7-6H4z" stroke-linejoin="round"/>',
+        '<path class="off" d="M21 13l6 6m0-6-6 6"/>',
+        '<path class="low" d="M21 11q5 5 0 10"/><path class="high" d="M25 7q9 9 0 18"/>',
       '</svg>',
-      '<div class="ui-care-dialog__text" id="ui-care-dialog-text" aria-live="polite">대화창</div>',
-    '</section>',
-    '<button class="ui-care-talk" id="ui-care-talk" type="button">대화</button>',
+    '</button>',
+    '<button class="ui-care-talk" id="ui-care-talk" type="button" aria-label="페이셜 케어 다시 시작">다시 케어</button>',
     '<button class="ui-care-basin" type="button" aria-label="물수건 적시기" hidden>',
       '<img src="./assets/care/facial/basin.png" alt="" draggable="false">',
       '<span class="ui-care-basin__water" aria-hidden="true"></span>',
@@ -99,8 +101,9 @@
     const value = color || "#815044";
     if (picker.value !== value) picker.value = value;
   }
-  const dialogBubble = careRoom.querySelector(".ui-care-dialog");
-  const dialog = careRoom.querySelector("#ui-care-dialog-text");
+  const reaction = careRoom.querySelector(".ui-spa-reaction");
+  const volume = careRoom.querySelector(".ui-spa-volume");
+  volume.addEventListener("click", spa.changeVolume);
   const talk = careRoom.querySelector("#ui-care-talk");
   const basin = careRoom.querySelector(".ui-care-basin");
   const shelf = careRoom.querySelector(".ui-care-shelf");
@@ -111,7 +114,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const hairTools = { care: hair.tools, brush: [hair.brushTool], style: hair.styles };
   const currentTools = () => selectedTab === "hair" ? hairTools[hairState.phase] :
-    selectedTab !== "facial" ? placeholders :
+    selectedTab === "relaxation" ? spaState.tools :
     facialPhase() === "makeup" ? makeupTools :
     facialPhase() === "removal" ? facialTools.filter(tool => tool.id === "towel") : facialTools;
   const maxScroll = () => Math.max(0, viewport.scrollWidth - viewport.clientWidth);
@@ -165,9 +168,15 @@
       }
       const hairTool = selectedTab === "hair" && isTreatment();
       button.disabled = hairTool && id !== selected;
-      button.dataset.recommended = String(hairTool ? id === selected :
+      const relax = selectedTab === "relaxation";
+      const complete = relax && spaState.phase === "initial" && spaState.completedTools.includes(id);
+      button.dataset.recommended = String(hairTool || relax ? id === selected :
         isTreatment() && id === facialState?.recommendedTool);
-      button.setAttribute("aria-label", tool.label + (selectedTab === "relaxation" ? " · 준비 중" : ""));
+      if (relax) {
+        button.dataset.complete = String(complete);
+        if (id === "candle") button.setAttribute("aria-pressed", String(spaState.aroma));
+      }
+      button.setAttribute("aria-label", tool.label + (relax ? " · " + tool.hint + (complete ? " · 완료" : "") : ""));
       if (id === "towel") {
         const image = button.querySelector(".ui-care-tool__art img");
         const src = toolImage(tool);
@@ -206,17 +215,19 @@
     return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
   }
   function syncOverall() {
-    const progress = selectedTab === "hair" ? hairState.overallProgress :
+    const progress = selectedTab === "relaxation" ? spaState.overallProgress :
+      selectedTab === "hair" ? hairState.overallProgress :
       facialPhase() === "removal" ? facialState?.removalProgress : facialState?.overallProgress;
     const value = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
-    overall.setAttribute("aria-label", selectedTab === "hair" ? (hairState.phase === "brush" ? "빗질" : "헤어 기초 케어") :
+    overall.setAttribute("aria-label", selectedTab === "relaxation" ? "릴랙세이션" :
+      selectedTab === "hair" ? (hairState.phase === "brush" ? "빗질" : "헤어 기초 케어") :
       facialPhase() === "removal" ? "메이크업 제거 진행도" : "페이셜 전체 케어");
     const percent = value >= 1 ? 100 : Math.min(99, Math.floor(value * 100 + 1e-8));
     overall.style.setProperty("--facial-progress", value);
     overall.setAttribute("aria-valuenow", String(percent));
     overall.setAttribute("aria-valuetext", percent + "%");
     overallValue.textContent = percent + "%";
-    overall.hidden = !isTreatment();
+    overall.hidden = !isTreatment() || (selectedTab === "relaxation" && spaState.phase === "free");
   }
   function syncDialog() {
     const isFacial = selectedTab === "facial";
@@ -230,12 +241,13 @@
     syncPalette();
     hairHint.hidden = !isHair || hairState.phase === "style";
     if (isHair) hairHint.textContent = hairState.hint;
-    dialogBubble.hidden = isFacial || isHair;
-    talk.hidden = isHair || (isFacial && facialPhase() !== "initial");
-    talk.textContent = isFacial ? "다시 케어" : "대화";
-    talk.setAttribute("aria-label", isFacial ? "페이셜 케어 다시 시작" : "케어 안내 보기");
-    const message = isFacial ? "" : dialogueOpen ? "대화 기능 준비 중" : "대화창";
-    if (dialog.textContent !== message) dialog.textContent = message;
+    talk.hidden = !isFacial || facialPhase() !== "initial";
+    careRoom.dataset.spaPhase = spaState.phase;
+    volume.hidden = selectedTab !== "relaxation";
+    volume.dataset.level = String(spaState.volume);
+    volume.setAttribute("aria-label", "릴랙세이션 효과음 " + ["꺼짐", "작게", "크게"][spaState.volume] + " · 음량 변경");
+    reaction.hidden = volume.hidden || !spaState.reaction;
+    if (reaction.textContent !== spaState.reaction) reaction.textContent = spaState.reaction;
     syncOverall();
     syncBasin();
   }
@@ -277,6 +289,7 @@
     if (selectedTab === "hair") {
       return isTreatment() ? id === hairState.selectedTool : hair.selectStyle(id);
     }
+    if (selectedTab === "relaxation") return spa.select(id);
     const changed = selectionByTab.get(selectedTab) !== id;
     selectionByTab.set(selectedTab, id);
     syncToolSelection();
@@ -284,11 +297,11 @@
     if (options.reveal !== false) revealTool(button);
     if (!changed) return true;
     if (status) status.textContent = id
-      ? currentTools().find(tool => tool.id === id).label + " 선택" + (selectedTab === "relaxation" ? " · 기능 준비 중" : "")
+      ? currentTools().find(tool => tool.id === id).label + " 선택"
       : "도구 선택 해제";
     if (options.emit !== false) {
       window.dispatchEvent(new CustomEvent("dresslab:care-tool-select", {
-        detail: { tab: selectedTab, tool: id, previewOnly: selectedTab === "relaxation" }
+        detail: { tab: selectedTab, tool: id, previewOnly: false }
       }));
     }
     return true;
@@ -466,7 +479,7 @@
     if (tool) {
       finishGesture(null, true);
       const id = tool.dataset.careTool;
-      setCareTool((selectedTab === "relaxation" || editingMakeup()) && selectionByTab.get(selectedTab) === id ? null : id);
+      setCareTool(editingMakeup() && selectionByTab.get(selectedTab) === id ? null : id);
       return;
     }
     if (event.target.closest(".ui-care-basin")) {
@@ -478,11 +491,26 @@
       if (selectedTab === "facial" && facialPhase() === "initial") {
         finishGesture(null, true);
         window.dispatchEvent(new CustomEvent("dresslab:facial-reset"));
-      } else {
-        dialogueOpen = !dialogueOpen;
-        syncDialog();
       }
     }
+  });
+  window.addEventListener("dresslab:relaxation-state", event => {
+    const before = spaState;
+    spaState = event.detail;
+    selectionByTab.set("relaxation", spaState.selectedTool);
+    if (selectedTab !== "relaxation") return;
+    const customer = before.customerId !== spaState.customerId;
+    const changed = before.selectedTool !== spaState.selectedTool;
+    if (customer) finishGesture(null, true);
+    if (before.phase !== spaState.phase) renderTools();
+    else if (customer || changed || before.aroma !== spaState.aroma ||
+        before.completedTools.length !== spaState.completedTools.length) syncToolSelection();
+    if (changed && spaState.selectedTool && viewport.contains(document.activeElement)) {
+      viewport.querySelector('[data-care-tool="' + spaState.selectedTool + '"]')?.focus({ preventScroll: true });
+    }
+    if (before.reaction !== spaState.reaction || before.volume !== spaState.volume ||
+        before.phase !== spaState.phase) syncDialog();
+    else syncOverall();
   });
   window.addEventListener("dresslab:hair-state", event => {
     const before = hairState;

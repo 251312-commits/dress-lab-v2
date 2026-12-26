@@ -66,8 +66,10 @@
     // the same time, including when idle motion or speech owns the frame loop.
     updateVisuals(now) {
       const preset = this.currentExpression;
-      const target = styles[preset.id];
-      const lip = this.speech.pose ? "speech" : this.reaction?.mouth || this.state.mouthShape;
+      // Rest is a transient pose, never a change to the customer's saved face.
+      const resting = this.rig.relaxation?.resting && !this.reaction && !this.speaking;
+      const target = resting ? styles.happy : styles[preset.id];
+      const lip = resting ? "smile" : this.speech.pose ? "speech" : this.reaction?.mouth || this.state.mouthShape;
       const mouth = lip === "speech" ? speechLip(this.speech.pose) : lipShapes[lip];
       const snap = this.settling || this.reducedMotion?.matches || document.hidden;
       if (snap) {

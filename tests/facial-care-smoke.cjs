@@ -42,6 +42,7 @@ const noStages = state => ['stage', 'stageIndex', 'stages', 'progress', 'complet
 function setup({ storage = new Map(), blockedStorage = false, rect, shape: changes = {} } = {}) {
   const window = new Target(), document = new Target(), canvas = new Target(), artboard = new Target();
   canvas.width = 1206; canvas.height = 2622;
+  canvas.style = { getPropertyValue(k) { return this[k]; }, setProperty(k, v) { this[k] = v; } };
   canvas.setAttribute('aria-label', '원래 인형');
   canvas.setAttribute('role', 'img');
   const view = rect || { left: -35, top: -108, width: 826.8, height: 1797.55 };
@@ -673,6 +674,24 @@ for (const product of Object.values(wipeSave.products)) {
   product.dots = edgePoints.map(point => ({ ...point, amount: 1.5 }));
   product.film.fill(.002);
 }
+// A banded customer can still remove every pre-band v4 droplet,
+// including the one just inside the original hairline at y=522.
+const band = setup({ storage: new Map([[STORE, JSON.stringify(wipeSave)]]),
+  shape: { head: 113, neck: 122 } });
+band.rig.hair = {};
+band.rig.angles.torso = 3;
+band.window.DressLabCareRoom.setTool('towel');
+band.wet();
+for (let pass = 0; pass < 60 && band.care.getState().overallProgress < 1; pass++) {
+  for (const { x, y } of edgePoints) {
+    const py = band.care.foreheadY(y);
+    assert.ok(py >= 583, 'visible contact below the band');
+    band.toolStroke('towel', [{x, y: py}, {x: x + 4, y: py}, {x, y: py}]);
+  }
+}
+assert.equal(band.care.getState().overallProgress, 1, 'pre-band save can still be completed');
+assert.ok(band.care.finishPhase());
+
 const allWipe = setup({ storage: new Map([[STORE, JSON.stringify(wipeSave)]]) });
 allWipe.window.DressLabCareRoom.setTool('towel');
 assert.ok(allWipe.care.getState().overallProgress < 1);
